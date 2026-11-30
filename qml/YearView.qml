@@ -94,7 +94,7 @@ Item {
                                 anchors { fill: parent; margins: 1 }
                                 radius: FiliTheme.radiusControl
                                 // a busier day is more tinted
-                                color: d.isToday ? FiliTheme.accentColor : d.count > 0 ? FiliTheme.alpha(FiliTheme.accentColor, Math.min(0.55, 0.12 + 0.1 * d.count)) : areaD.containsMouse ? FiliTheme.surfaceHover : "transparent"
+                                color: d.isToday ? FiliTheme.accentColor : d.count > 0 ? FiliTheme.alpha(FiliTheme.accentColor, Math.min(0.55, 0.12 + 0.1 * d.count)) : areaD.containsMouse ? FiliTheme.hoverFill : "transparent"
                             }
                             Text {
                                 anchors.centerIn: parent
