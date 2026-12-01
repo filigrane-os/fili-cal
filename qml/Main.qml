@@ -467,7 +467,7 @@ ApplicationWindow {
             visible: win.headerShown
             color: win.attending ? FiliTheme.accentColor : FiliTheme.background
             MouseArea { anchors.fill: parent; z: -1; enabled: win.attending; onClicked: win.attentionText = "" }
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: FiliTheme.borderWidth; color: FiliTheme.border }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: FiliTheme.borderWidth; color: FiliTheme.divider }
             FiliNavCapsule {
                 id: nav
                 x: FiliTheme.margin
@@ -529,16 +529,16 @@ ApplicationWindow {
                 primary: true
                 onClicked: quick.start()
             }
-            // Day · week · month in a capsule, like the navigation buttons of Casier
+            // Day · week · month: segments without a frame (fili-ui 0.9 view switch), framed only on the accent band
             Rectangle {
                 x: views.x - FiliTheme.space1 - 1
                 anchors.verticalCenter: parent.verticalCenter
                 width: views.width + 2 * FiliTheme.space1 + 2
                 height: 30
                 radius: 8
-                color: win.attending ? win.tintSurface : FiliTheme.surface
-                border.width: FiliTheme.borderWidth
-                border.color: win.attending ? win.tintBorder : FiliTheme.border
+                color: win.attending ? win.tintSurface : "transparent"
+                border.width: win.attending ? FiliTheme.borderWidth : 0
+                border.color: win.tintBorder
             }
             // Centred in the window, as in iCal; pushed left of New when the window is too narrow for that
             Row {
@@ -555,7 +555,7 @@ ApplicationWindow {
                         width: segText.implicitWidth + 2 * FiliTheme.space3
                         height: 22
                         radius: FiliTheme.radiusControl
-                        color: on || segArea.containsMouse ? (win.attending ? win.tintHover : FiliTheme.surfaceHover) : "transparent"
+                        color: win.attending ? (on || segArea.containsMouse ? win.tintHover : "transparent") : on ? FiliTheme.selection : segArea.containsMouse ? FiliTheme.hoverFill : "transparent"
                         Text {
                             id: segText
                             anchors.centerIn: parent
@@ -563,7 +563,7 @@ ApplicationWindow {
                             font.family: FiliTheme.font
                             font.pixelSize: FiliTheme.sizeList
                             font.weight: seg.on ? FiliTheme.weightAccent : Font.Normal
-                            color: win.attending ? win.onAccent : seg.on ? FiliTheme.accentColor : FiliTheme.textSecondary
+                            color: win.attending ? win.onAccent : seg.on ? FiliTheme.text : FiliTheme.textSecondary
                         }
                         MouseArea { id: segArea; anchors.fill: parent; hoverEnabled: true; onClicked: win.setView(seg.modelData.id) }
                         Accessible.role: Accessible.RadioButton
@@ -612,7 +612,7 @@ ApplicationWindow {
                         Rectangle {
                             anchors { fill: parent; leftMargin: FiliTheme.space2; rightMargin: FiliTheme.space2 }
                             radius: FiliTheme.radiusControl
-                            color: calArea.containsMouse ? FiliTheme.surfaceHover : "transparent"
+                            color: calArea.containsMouse ? FiliTheme.hoverFill : "transparent"
                         }
                         // The colour is a check box: shown, or hidden
                         Rectangle {
@@ -655,7 +655,7 @@ ApplicationWindow {
                         Rectangle {
                             anchors { fill: parent; leftMargin: FiliTheme.space2; rightMargin: FiliTheme.space2; topMargin: 1; bottomMargin: 1 }
                             radius: FiliTheme.radiusControl
-                            color: soonArea.containsMouse ? FiliTheme.surfaceHover : "transparent"
+                            color: soonArea.containsMouse ? FiliTheme.hoverFill : "transparent"
                         }
                         Rectangle { x: FiliTheme.margin; y: 8; width: 3; height: 24; radius: 1.5; color: tools.colorOf(soonRow.modelData) }
                         Column {
@@ -781,7 +781,7 @@ ApplicationWindow {
                 font.weight: FiliTheme.weightAccent
                 color: win.onAccent
             }
-            Rectangle { width: parent.width; height: FiliTheme.borderWidth; color: FiliTheme.border }
+            Rectangle { width: parent.width; height: FiliTheme.borderWidth; color: FiliTheme.divider }
             // An error or a notice takes the whole bar
             Text {
                 anchors { fill: parent; leftMargin: FiliTheme.space3; rightMargin: FiliTheme.space3; topMargin: 1 }

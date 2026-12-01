@@ -78,7 +78,7 @@ Item {
                 visible: !row.modelData.head
                 anchors { fill: parent; leftMargin: FiliTheme.space2; rightMargin: FiliTheme.space2; topMargin: 1; bottomMargin: 1 }
                 radius: FiliTheme.radiusControl
-                color: area.containsMouse || (!row.modelData.head && v.selectedKey === row.modelData.ev.id + "|" + row.modelData.ev.occ) ? FiliTheme.surfaceHover : "transparent"
+                color: !row.modelData.head && v.selectedKey === row.modelData.ev.id + "|" + row.modelData.ev.occ ? FiliTheme.selection : area.containsMouse ? FiliTheme.hoverFill : "transparent"
             }
             Item {
                 visible: !row.modelData.head
