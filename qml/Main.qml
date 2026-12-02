@@ -911,6 +911,7 @@ ApplicationWindow {
         }
         EventEditor {
             id: editor
+            backend: cal
             tools: tools
             onVisibleChanged: Qt.callLater(win.publishContext)
             onJoinRequested: url => cal.joinUrl(url)

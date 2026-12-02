@@ -3,7 +3,7 @@
 // (~/.local/share/filigrane/calendar/<id>.ics, readable by any calendar program) and `fili-cal tick`, run every minute by the
 // fili-bar, shows the alarms that are due and rewrites the file the clock card reads.
 //
-// fili-cal add TITLE --at WHEN [--end WHEN | --for DURATION] [--place P] [--note N] [--alarm DURATION|none]...
+// fili-cal add TITLE --at WHEN [--end WHEN | --for DURATION] [--place P] [--note N] [--guest "Name <address>"]... [--alarm DURATION|none]...
 //                    [--every day|week|month|year] [--interval N] [--count N] [--until WHEN]
 //                                  add an event; prints its id. --reminder = alarm at the start (the default alarm of an
 //                                  event is 10 minutes before; none for a whole day)
@@ -203,6 +203,8 @@ struct Opts {
     words: Vec<String>,
     one: std::collections::HashMap<String, String>,
     alarms: Vec<String>,
+    /// `--guest "Name <address>"`, as many as there are
+    guests: Vec<String>,
     flags: Vec<String>,
 }
 
@@ -213,6 +215,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
         match a.strip_prefix("--") {
             Some(name @ ("reminder" | "tsv" | "json" | "undo" | "dry-run" | "print")) => o.flags.push(name.to_string()),
             Some("alarm") => o.alarms.push(it.next().ok_or("--alarm needs a duration")?.clone()),
+            Some("guest") => o.guests.push(it.next().ok_or("--guest needs an address")?.clone()),
             Some(name @ ("at" | "end" | "for" | "place" | "note" | "every" | "interval" | "count" | "until" | "title" | "on" | "from" | "to" | "days" | "calendar" | "refresh" | "file")) => {
                 o.one.insert(name.to_string(), it.next().ok_or(format!("--{name} needs a value"))?.clone());
             }
@@ -236,6 +239,10 @@ fn apply(e: &mut Event, o: &Opts, now: NaiveDateTime, adding: bool) -> Result<()
     }
     if let Some(n) = o.one.get("note") {
         e.note.clone_from(n);
+    }
+    if !o.guests.is_empty() {
+        let guests: Result<Vec<_>, String> = o.guests.iter().map(|g| crate::ics::parse_guest(g).ok_or(format!("--guest: {g} is not an address"))).collect();
+        e.set_guests(&guests?);
     }
     let old_len = e.length();
     if let Some(at) = o.one.get("at") {

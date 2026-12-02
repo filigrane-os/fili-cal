@@ -18,6 +18,15 @@ FiliDialog {
     property bool readOnly: false
     // Files attached to the event (paths): a file dropped on the card is added; the owner of the file is Casier, not Agenda
     property var attachments: []
+    // The Agenda object, for the guest suggestions (the address book of Filigrane)
+    property var backend: null
+    // The guests as they were (answers kept by the model when the list is saved)
+    property var guests: []
+    // "Name <address>, other@example.org" from the guests the event has
+    function guestsText(list) { return (list || []).map(g => g.name ? g.name + " <" + g.email + ">" : g.email).join(", "); }
+    // The guests typed in the field: "Name <address>" or an address, separated by commas
+    function guestList(text) { return (text.match(/[^,<]*<[^>]+>|[^,\s]+@[^,\s]+/g) || []).map(t => t.trim()).filter(t => t !== ""); }
+    readonly property var statusWords: ({ "accepted": Fili.tr("accepted"), "declined": Fili.tr("declined"), "tentative": Fili.tr("maybe"), "needs-action": Fili.tr("no answer yet") })
     property bool done: false
     // The meeting link of the event (found in the place or the notes), and its service
     property string join: ""
@@ -110,6 +119,8 @@ FiliDialog {
         calendar = ev.calendar;
         readOnly = ev.readonly === true;
         attachments = ev.attachments || [];
+        guests = ev.guests || [];
+        guestsField.text = guestsText(guests);
         done = ev.done === true;
         join = ev.join || "";
         joinService = ev.joinService || "";
@@ -148,6 +159,8 @@ FiliDialog {
         occZ = "";
         readOnly = false;
         attachments = [];
+        guests = [];
+        guestsField.text = "";
         done = false;
         join = "";
         joinService = "";
@@ -209,7 +222,7 @@ FiliDialog {
             title: titleField.text.trim(), allDay: allDay,
             start: allDay ? day : day + "T" + startField.text,
             end: allDay ? (span > 0 ? tools.iso(tools.addDays(tools.parse(day), span + 1)) : "") : (endField.text === "" ? "" : day + "T" + endField.text),
-            tz: zoneField.text.trim(), calendar: calendar, attachments: attachments, done: done,
+            tz: zoneField.text.trim(), calendar: calendar, attachments: attachments, guests: guestList(guestsField.text), done: done,
             place: placeField.text, note: noteField.text, every: every, alarms: alertList
         };
         saved(eventId, JSON.stringify(o));
@@ -478,6 +491,44 @@ FiliDialog {
         visible: !ed.viewing && (ed.join !== "")
         label: Fili.tr("Meeting")
         JoinButton { tools: ed.tools; url: ed.join; service: ed.joinService; labelled: true; onClicked: ed.joinRequested(ed.join) }
+    }
+    Text {
+        visible: ed.viewing && ed.guests.length > 0
+        width: parent ? parent.width : 0
+        wrapMode: Text.WordWrap
+        textFormat: Text.PlainText
+        text: Fili.tr("Guests") + ": " + ed.guests.map(g => (g.name || g.email) + " (" + (ed.statusWords[g.status] || g.status) + ")").join(", ")
+        font.family: FiliTheme.font
+        font.pixelSize: FiliTheme.size
+        color: FiliTheme.text
+    }
+    Row2 {
+        visible: !ed.viewing && !ed.readOnly
+        label: Fili.tr("Guests")
+        FiliTextField {
+            id: guestsField
+            width: ed.cardWidth - 2 * FiliTheme.space5 - 84 - FiliTheme.space3
+            placeholder: Fili.tr("Names or addresses, separated by commas")
+            onAccepted: ed.accept()
+            // The people of the address book whose name or address starts with the last word typed
+            onTextEdited: guestSearch.restart()
+            onSuggestionPicked: item => { text = item.value; guestSearch.stop(); }
+        }
+        Timer {
+            id: guestSearch
+            interval: 200
+            onTriggered: {
+                const text = guestsField.text, cut = text.lastIndexOf(","), head = cut >= 0 ? text.slice(0, cut + 1) + " " : "", typed = text.slice(cut + 1).trim();
+                if (!ed.backend || typed.length < 2 || typed.indexOf("<") >= 0) {
+                    guestsField.suggestions = [];
+                    return;
+                }
+                let found = [];
+                try { found = JSON.parse(ed.backend.suggestGuests(typed)); } catch (e) {}
+                const taken = ed.guestList(head).map(g => g.toLowerCase());
+                guestsField.suggestions = found.filter(p => !taken.some(t => t.indexOf(p.email.toLowerCase()) >= 0)).map(p => ({ label: p.name || p.email, detail: p.name ? p.email : "", value: head + (p.name ? p.name + " <" + p.email + ">" : p.email) + ", " }));
+            }
+        }
     }
     Row2 {
         visible: !ed.viewing

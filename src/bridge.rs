@@ -217,6 +217,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "undoState"]
         fn undo_state(self: &Agenda) -> QString;
+        // The people of the address book of Filigrane (Rolodex, when installed) whose name or address starts with what is typed:
+        // JSON [{name, email}]
+        #[qinvokable]
+        #[cxx_name = "suggestGuests"]
+        fn suggest_guests(self: &Agenda, prefix: &QString) -> QString;
         // The one-line form ("tomorrow 14:30 Dentist", "+30m Bread") read as an event, as JSON, or {} when it is not one
         #[qinvokable]
         #[cxx_name = "parseQuick"]
@@ -840,6 +845,10 @@ impl qobject::Agenda {
     pub fn undo_state(&self) -> QString {
         let (undo, redo, label) = crate::undo::state();
         QString::from(&serde_json::json!({"undo": undo, "redo": redo, "label": label}).to_string())
+    }
+
+    pub fn suggest_guests(&self, prefix: &QString) -> QString {
+        QString::from(&crate::rolodex::suggest(&prefix.to_string(), 8).to_string())
     }
 
     pub fn parse_quick(&self, text: &QString) -> QString {
