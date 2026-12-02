@@ -70,7 +70,7 @@ Item {
                 width: Math.min(parent.width, parent.height) - 4
                 height: width
                 radius: width / 2
-                color: d.isToday ? FiliTheme.accentColor : d.selected ? FiliTheme.surfaceHover : dayArea.containsMouse ? FiliTheme.alpha(FiliTheme.surfaceHover, 0.6) : "transparent"
+                color: d.isToday ? FiliTheme.accentColor : d.selected ? FiliTheme.selection : dayArea.containsMouse ? FiliTheme.hoverFill : "transparent"
             }
             Text {
                 anchors.centerIn: parent

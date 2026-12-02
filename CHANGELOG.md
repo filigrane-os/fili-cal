@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- fili-ui kit v0.9.1 (night ink look): the view switch has no frame and marks the current view on the neutral selection; the selected event and day use the selection wash, hover the kit's; lighter dividers. Today keeps the accent.
+
 ## 0.2.3
 
 - The `fili-ui` kit is v0.7.1: a clearer selection (the accent wash twice as dense), and a password field shows an eye to
