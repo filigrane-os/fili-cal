@@ -365,6 +365,7 @@ ApplicationWindow {
         "new-calendar": { on: () => !win.typing, run: () => calendarDialog.create() },
         "quick-add": { on: () => !win.typing, run: () => quick.start() },
         "settings": { on: () => true, run: () => Fili.openSettings() },
+        "toggle-sidebar": { on: () => !win.typing, run: () => sideState.toggle() },
         "toggle-header": { on: () => true, run: () => win.showHeader = !win.showHeader },
         "toggle-footer": { on: () => true, run: () => win.showFooter = !win.showFooter },
         "attention": { on: () => true, run: () => win.attend("") },
@@ -403,6 +404,9 @@ ApplicationWindow {
     }
 
     // ---- Shortcuts -----------------------------------------------------------------------------------------------
+    // The sidebar folds to a rail of icons below 900 px, or when the user chooses (kept between launches)
+    FiliSidebarState { id: sideState; windowWidth: win.width }
+    Shortcut { sequence: "Ctrl+B"; enabled: !win.typing; onActivated: win.runAction("toggle-sidebar") }
     Shortcut { sequence: "Ctrl+W"; onActivated: win.quit() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.quit() }
     Shortcut { sequence: "Ctrl+N"; enabled: !win.typing; onActivated: win.runAction("new-event") }
@@ -453,6 +457,9 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+W"; enabled: win.windowButtons; onActivated: windowPanel.visible ? windowPanel.close() : windowPanel.open() }
     Shortcut { sequence: "Escape"; enabled: win.aboutOpen; onActivated: win.aboutOpen = false }
 
+    function showTip(owner, text) { tooltip.show(owner, { text: text }); }
+    function hideTip(owner) { tooltip.hide(owner); }
+
     // Everything that is drawn sits in one item, so that a picture of the window can be taken (--shot)
     Item {
         id: scene
@@ -468,9 +475,16 @@ ApplicationWindow {
             color: win.attending ? FiliTheme.accentColor : FiliTheme.background
             MouseArea { anchors.fill: parent; z: -1; enabled: win.attending; onClicked: win.attentionText = "" }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: FiliTheme.borderWidth; color: FiliTheme.divider }
+            FiliSidebarToggle {
+                id: sideToggle
+                side: sideState
+                accented: win.attending
+                ink: win.onAccent
+                anchors { left: parent.left; leftMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+            }
             FiliNavCapsule {
                 id: nav
-                x: FiliTheme.margin
+                x: sideToggle.x + sideToggle.width + FiliTheme.space2
                 anchors.verticalCenter: parent.verticalCenter
                 canBack: true
                 canForward: true
@@ -577,8 +591,9 @@ ApplicationWindow {
         FiliSidebar {
             id: side
             anchors { top: toolbar.bottom; bottom: debug.top; left: parent.left }
-            width: FiliTheme.sidebarWidth
+            folded: sideState.folded
             MiniMonth {
+                visible: !side.folded
                 width: parent.width - 2 * FiliTheme.space2
                 x: FiliTheme.space2
                 tools: tools
@@ -606,7 +621,7 @@ ApplicationWindow {
                         id: calRow
                         required property var modelData
                         width: parent ? parent.width : 0
-                        height: 28
+                        height: side.folded ? 36 : 28
                         activeFocusOnTab: true
                         Keys.onReturnPressed: calendarDialog.edit(calRow.modelData)
                         Rectangle {
@@ -617,7 +632,8 @@ ApplicationWindow {
                         // The colour is a check box: shown, or hidden
                         Rectangle {
                             id: calBox
-                            x: FiliTheme.margin
+                            // Folded to a rail: the box alone, centred; a click shows or hides the calendar, the name is the tip
+                            x: side.folded ? (parent.width - width) / 2 : FiliTheme.margin
                             anchors.verticalCenter: parent.verticalCenter
                             width: 14
                             height: 14
@@ -631,6 +647,7 @@ ApplicationWindow {
                             Accessible.checked: !calRow.modelData.hidden
                         }
                         Text {
+                            visible: !side.folded
                             anchors { left: calBox.right; leftMargin: FiliTheme.space2; right: parent.right; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
                             text: calRow.modelData.name
                             elide: Text.ElideRight
@@ -638,12 +655,19 @@ ApplicationWindow {
                             font.pixelSize: FiliTheme.size
                             color: calRow.modelData.hidden ? FiliTheme.muted : FiliTheme.text
                         }
-                        MouseArea { id: calArea; anchors { fill: parent; leftMargin: calBox.x + calBox.width + 6 }
-                            hoverEnabled: true; onClicked: calendarDialog.edit(calRow.modelData) }
+                        MouseArea {
+                            id: calArea
+                            anchors { fill: parent; leftMargin: side.folded ? 0 : calBox.x + calBox.width + 6 }
+                            hoverEnabled: true
+                            onClicked: side.folded ? win.setCalendar(calRow.modelData.slug, "hidden", calRow.modelData.hidden ? "false" : "true") : calendarDialog.edit(calRow.modelData)
+                            onEntered: if (side.folded) win.showTip(calRow, calRow.modelData.name)
+                            onExited: if (side.folded) win.hideTip(calRow)
+                        }
                     }
                 }
             }
             FiliSidebarSection {
+                visible: !side.folded
                 title: Fili.tr("Coming up")
                 Repeater {
                     model: win.upcoming
@@ -921,6 +945,8 @@ ApplicationWindow {
         }
 
         // ---- Window actions, About ------------------------------------------------------------------------------------
+        // The label under a button or a rail entry (the kit calls win.showTip / hideTip)
+        FiliTooltip { id: tooltip }
         FiliWindowPanel {
             id: windowPanel
             anchorRight: width - (toolbar.height - closeButton.height) / 2
