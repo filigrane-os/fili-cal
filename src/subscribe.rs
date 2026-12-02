@@ -59,8 +59,25 @@ fn header(dump: &str, name: &str) -> String {
     dump.lines().rev().find_map(|l| l.split_once(':').filter(|(k, _)| k.trim().eq_ignore_ascii_case(name)).map(|(_, v)| v.trim().to_string())).unwrap_or_default()
 }
 
+/// A `file:///…` link: the file as it is now, or "not modified" when its time and size are the ones seen last time
+fn read_file(path: &str, st: &State) -> Result<(u16, String, Vec<u8>), String> {
+    let meta = fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
+    let secs = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+    let stamp = format!("{secs}-{}", meta.len());
+    if st.modified == stamp {
+        return Ok((304, String::new(), Vec::new()));
+    }
+    if meta.len() > 30_000_000 {
+        return Err(crate::i18n::tr("the file is too large").to_string());
+    }
+    Ok((200, format!("Last-Modified: {stamp}\n"), fs::read(path).map_err(|e| format!("{path}: {e}"))?))
+}
+
 /// What curl got: (HTTP status, headers, body)
 fn fetch(url: &str, st: &State) -> Result<(u16, String, Vec<u8>), String> {
+    if let Some(path) = url.strip_prefix("file://") {
+        return read_file(path, st);
+    }
     let tmp = cli::state().join("fili-cal");
     fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     let (body, head) = (tmp.join(format!("fetch-{}.body", std::process::id())), tmp.join(format!("fetch-{}.head", std::process::id())));
@@ -227,6 +244,23 @@ impl Drop for Lock {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_local_file_is_read_once_and_again_only_when_it_changes() {
+        let dir = std::env::temp_dir().join(format!("fili-cal-file-sub-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("b.ics");
+        std::fs::write(&file, "BEGIN:VCALENDAR\nEND:VCALENDAR\n").unwrap();
+        let path = file.display().to_string();
+        let (code, dump, body) = super::read_file(&path, &super::State::default()).unwrap();
+        assert_eq!((code, body.len() > 10), (200, true));
+        let seen = super::State { modified: super::header(&dump, "last-modified"), ..Default::default() };
+        assert_eq!(super::read_file(&path, &seen).unwrap().0, 304, "unchanged: nothing to read");
+        std::fs::write(&file, "BEGIN:VCALENDAR\nX:1\nEND:VCALENDAR\n").unwrap();
+        assert_eq!(super::read_file(&path, &seen).unwrap().0, 200, "changed: read again");
+        assert!(super::read_file("/nonexistent/b.ics", &seen).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     use super::*;
 
     #[test]
