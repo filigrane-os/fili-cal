@@ -1,4 +1,10 @@
 {
+ "accepted": "accepté",
+ "declined": "refusé",
+ "maybe": "peut-être",
+ "no answer yet": "pas encore de réponse",
+ "Guests": "Invités",
+ "Names or addresses, separated by commas": "Noms ou adresses, séparés par des virgules",
  "Alerts": "Alertes",
  "Add an alert": "Ajouter une alerte",
  "Remove this alert": "Retirer cette alerte",

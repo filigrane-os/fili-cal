@@ -31,7 +31,7 @@ fn one(id: &str, e: &Event, occ: NaiveDateTime, color: &str, readonly: bool) -> 
         "id": id, "title": e.summary, "start": occ.format(MINUTE).to_string(),
         "end": end.map(|x| x.format(MINUTE).to_string()), "allDay": e.all_day, "place": e.place, "note": e.note,
         "tz": e.tzid.clone().unwrap_or_default(),
-        "calendar": if e.calendar.is_empty() { calendars::DEFAULT } else { &e.calendar }, "color": color, "readonly": readonly, "done": e.done(), "join": e.join().map_or(String::new(), |j| j.url), "joinService": e.join().map_or("", |j| j.service), "joinUrls": e.join_links().iter().map(|j| j.url.clone()).collect::<Vec<_>>(), "joins": e.joins().iter().map(|j| json!({"url": j.url, "service": j.service})).collect::<Vec<_>>(), "attachments": e.attachments(), "zstart": zone_of(occ), "zend": end.map(zone_of),
+        "calendar": if e.calendar.is_empty() { calendars::DEFAULT } else { &e.calendar }, "color": color, "readonly": readonly, "done": e.done(), "join": e.join().map_or(String::new(), |j| j.url), "joinService": e.join().map_or("", |j| j.service), "joinUrls": e.join_links().iter().map(|j| j.url.clone()).collect::<Vec<_>>(), "joins": e.joins().iter().map(|j| json!({"url": j.url, "service": j.service})).collect::<Vec<_>>(), "attachments": e.attachments(), "guests": e.guests().iter().map(|g| json!({"email": g.email, "name": g.name, "status": g.status})).collect::<Vec<_>>(), "zstart": zone_of(occ), "zend": end.map(zone_of),
         "alarms": e.alarms, "every": e.rule.as_ref().map_or("", |r| freq_word(r.freq)),
         "interval": e.rule.as_ref().map_or(1, |r| r.interval), "count": e.rule.as_ref().and_then(|r| r.count),
         "until": e.rule.as_ref().and_then(|r| r.until).map(|u| u.format(MINUTE).to_string()),
@@ -168,6 +168,17 @@ fn apply(e: &mut Event, v: &Value) -> Result<(), String> {
     }
     if let Some(d) = v.get("done").and_then(Value::as_bool) {
         e.set_done(d);
+    }
+    // Guests: "Name <address>" or an address, or {email, name}
+    if let Some(a) = v.get("guests").and_then(Value::as_array) {
+        let guests: Vec<(String, String)> = a
+            .iter()
+            .filter_map(|g| match g {
+                Value::String(t) => crate::ics::parse_guest(t),
+                o => Some((o["email"].as_str()?.to_string(), o["name"].as_str().unwrap_or("").to_string())),
+            })
+            .collect();
+        e.set_guests(&guests);
     }
     if let Some(a) = v.get("attachments").and_then(Value::as_array) {
         e.set_attachments(&a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect::<Vec<_>>());
