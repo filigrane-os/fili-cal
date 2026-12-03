@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+- The sidebar folds to a rail: the day with a dot per event, then the calendars with their names. Button at the start of
+  the header, Ctrl+B, and by itself below 900 px.
+- New is the main button after the arrows, as in the other applications; Today left the header (the small month, the
+  rail, T and the bar menu go to today).
+- Guests: a field with the people of the address book, and `--guest`.
+- Subscriptions: a `file:///` link is a calendar kept by another program (Rolodex's birthdays).
+- fili-ui kit v0.18.0.
+
 ## 0.3.0
 
 - fili-ui kit v0.9.1 (night ink look): the view switch has no frame and marks the current view on the neutral selection; the selected event and day use the selection wash, hover the kit's; lighter dividers. Today keeps the accent.
