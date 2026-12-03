@@ -94,6 +94,24 @@ pub struct Event {
     pub calendar: String,
 }
 
+/// A guest of an event: address, name (may be empty) and answer (`accepted`, `declined`, `tentative`, `needs-action`)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Guest {
+    pub email: String,
+    pub name: String,
+    pub status: String,
+}
+
+/// A guest as people type it: `Name <address>` or just an address
+pub fn parse_guest(text: &str) -> Option<(String, String)> {
+    let t = text.trim();
+    let (name, email) = match (t.rfind('<'), t.rfind('>')) {
+        (Some(a), Some(b)) if a < b => (t[..a].trim().trim_matches('"').trim(), t[a + 1..b].trim()),
+        _ => ("", t),
+    };
+    (email.contains('@') && !email.contains(char::is_whitespace)).then(|| (email.to_string(), name.to_string()))
+}
+
 impl Default for Event {
     fn default() -> Event {
         Event {
@@ -183,6 +201,31 @@ impl Event {
         self.extra.retain(|l| !(l.to_uppercase().starts_with("ATTACH") && l.split_once(':').is_some_and(|(_, v)| v.starts_with("file://"))));
         for p in paths.iter().filter(|p| p.starts_with('/')) {
             self.extra.push(format!("ATTACH:file://{}", percent_encode(p)));
+        }
+    }
+    /// The guests of the event: its `ATTENDEE` lines
+    pub fn guests(&self) -> Vec<Guest> {
+        self.extra
+            .iter()
+            .filter(|l| l.to_uppercase().starts_with("ATTENDEE") && l["ATTENDEE".len()..].starts_with([':', ';']))
+            .filter_map(|l| {
+                let (email, name) = crate::invites::person(l);
+                let status = l.split(':').next().unwrap_or("").split(';').find_map(|p| p.to_uppercase().strip_prefix("PARTSTAT=").map(|v| v.to_lowercase())).unwrap_or_else(|| "needs-action".into());
+                (!email.is_empty()).then_some(Guest { email, name, status })
+            })
+            .collect()
+    }
+    /// Replaces the guests (`(address, name)`): a guest that is already there keeps its line and its answer, the others go, the
+    /// new ones are added as waiting for an answer
+    pub fn set_guests(&mut self, guests: &[(String, String)]) {
+        let is_guest = |l: &String| l.to_uppercase().starts_with("ATTENDEE") && l["ATTENDEE".len()..].starts_with([':', ';']);
+        let wanted = |email: &str| guests.iter().any(|(g, _)| g.eq_ignore_ascii_case(email));
+        self.extra.retain(|l| !is_guest(l) || wanted(&crate::invites::person(l).0));
+        for (email, name) in guests {
+            if !self.extra.iter().any(|l| is_guest(l) && crate::invites::person(l).0.eq_ignore_ascii_case(email)) {
+                let cn = if name.is_empty() { String::new() } else { format!(";CN={}", name.replace([';', ':', ',', '"'], " ").split_whitespace().collect::<Vec<_>>().join(" ")) };
+                self.extra.push(format!("ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE{cn}:mailto:{email}"));
+            }
         }
     }
     /// The end of the occurrence that the views show as starting at `shown`
@@ -842,6 +885,24 @@ mod tests {
         let got = occurrences(&e, dt("2026-01-01T00:00"), dt("2027-01-01T00:00"));
         assert_eq!(got, vec![dt("2026-01-31T09:00"), dt("2026-03-31T09:00"), dt("2026-05-31T09:00")]);
     }
+    #[test]
+    fn guests_are_read_changed_and_keep_their_answer() {
+        let mut e = Event { uid: "g@x".into(), summary: "Lunch".into(), start: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap().and_hms_opt(12, 0, 0).unwrap(), extra: vec!["ATTENDEE;PARTSTAT=ACCEPTED;CN=Sam:mailto:sam@x.org".into(), "CATEGORIES:Work".into()], ..Event::default() };
+        assert_eq!(e.guests(), vec![Guest { email: "sam@x.org".into(), name: "Sam".into(), status: "accepted".into() }]);
+        e.set_guests(&[("sam@x.org".into(), "Sam".into()), ("ada@x.org".into(), "Ada, Countess".into())]);
+        let g = e.guests();
+        assert_eq!((g[0].status.as_str(), g[1].status.as_str()), ("accepted", "needs-action"), "Sam keeps the answer");
+        assert_eq!(g[1].name, "Ada Countess");
+        e.set_guests(&[("ada@x.org".into(), String::new())]);
+        assert_eq!(e.guests().len(), 1);
+        assert!(e.extra.iter().any(|l| l == "CATEGORIES:Work"), "the other properties stay");
+        let back = parse_ics(&to_ics(&e)).remove(0);
+        assert_eq!(back.guests(), e.guests());
+        assert_eq!(parse_guest("\"Ada L\" <ada@x.org>"), Some(("ada@x.org".into(), "Ada L".into())));
+        assert_eq!(parse_guest("ada@x.org"), Some(("ada@x.org".into(), String::new())));
+        assert_eq!(parse_guest("Ada"), None);
+    }
+
     #[test]
     fn yearly() {
         let mut e = ev();

@@ -163,12 +163,13 @@ pub fn remove(slug: &str) -> Result<(), String> {
     if ok { Ok(()) } else { Err(crate::i18n::tr("the trash is not available").to_string()) }
 }
 
-/// A subscription: `https://…` or `webcal://…` (a link is a secret: it is never printed or logged)
+/// A subscription: `https://…`, `webcal://…` or `file:///…` (a file of this computer that another program keeps: Rolodex's
+/// birthdays). A link is a secret: it is never printed or logged
 pub fn subscribe(name: &str, url: &str, color: &str, refresh: Option<u32>) -> Result<Calendar, String> {
     let url = url.trim();
     let url = url.strip_prefix("webcal://").map_or_else(|| url.to_string(), |r| format!("https://{r}"));
-    if !(url.starts_with("https://") || url.starts_with("http://")) || url.contains(char::is_whitespace) {
-        return Err(crate::i18n::tr("a subscription needs an https:// or webcal:// link").to_string());
+    if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("file:///")) || url.contains(char::is_whitespace) {
+        return Err(crate::i18n::tr("a subscription needs an https://, webcal:// or file:// link").to_string());
     }
     let mut c = create(name, color)?;
     c.url = Some(url);

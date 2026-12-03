@@ -16,6 +16,7 @@ mod join;
 mod ics;
 mod logs;
 mod model;
+mod rolodex;
 mod settings;
 mod subscribe;
 mod theme;
