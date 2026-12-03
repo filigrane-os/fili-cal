@@ -156,6 +156,7 @@ ApplicationWindow {
         reloadCalendars();
         soon.refresh();
     }
+    readonly property var todayEvents: JSON.parse(soon.events).filter(e => tools.onDay(e, win.today))
     readonly property var upcoming: JSON.parse(soon.events).filter(e => tools.end(e) >= win.now || e.allDay).slice(0, 12)
 
     // The range the view shows: [from, to)
@@ -491,15 +492,18 @@ ApplicationWindow {
                 onBack: win.step(-1)
                 onForward: win.step(1)
             }
+            // The one main action, after the arrows, as in the other applications (Today: the small month, the rail, T)
             FiliButton {
-                id: todayButton
+                id: addButton
                 anchors { left: nav.right; leftMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }
-                label: Fili.tr("Today")
-                onClicked: win.goToday()
+                filled: true
+                iconName: "plus"
+                label: Fili.tr("New")
+                onClicked: quick.start()
             }
             Text {
                 id: periodText
-                anchors { left: todayButton.right; leftMargin: FiliTheme.space4; right: views.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+                anchors { left: addButton.right; leftMargin: FiliTheme.space4; right: views.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
                 text: win.periodTitle
                 elide: Text.ElideRight
                 font.family: FiliTheme.font
@@ -535,14 +539,6 @@ ApplicationWindow {
                 anchors { right: windowButton.visible ? windowButton.left : closeButton.visible ? closeButton.left : parent.right; rightMargin: windowButton.visible || closeButton.visible ? FiliTheme.space1 : FiliTheme.margin; verticalCenter: parent.verticalCenter }
                 ink: win.attending ? win.onAccent : FiliTheme.text
             }
-            FiliButton {
-                id: addButton
-                anchors { right: liaButton.visible ? liaButton.left : windowButton.visible ? windowButton.left : closeButton.visible ? closeButton.left : parent.right; rightMargin: liaButton.visible || windowButton.visible || closeButton.visible ? FiliTheme.space3 : FiliTheme.margin; verticalCenter: parent.verticalCenter }
-                label: Fili.tr("New")
-                iconName: "plus"
-                primary: true
-                onClicked: quick.start()
-            }
             // Day · week · month: segments without a frame (fili-ui 0.9 view switch), framed only on the accent band
             Rectangle {
                 x: views.x - FiliTheme.space1 - 1
@@ -554,10 +550,10 @@ ApplicationWindow {
                 border.width: win.attending ? FiliTheme.borderWidth : 0
                 border.color: win.tintBorder
             }
-            // Centred in the window, as in iCal; pushed left of New when the window is too narrow for that
+            // Centred in the window, as in iCal; pushed right to leave the period its room, never over the window buttons
             Row {
                 id: views
-                x: Math.min(Math.round((toolbar.width - width) / 2), addButton.x - FiliTheme.space4 - FiliTheme.space1 - 1 - width)
+                x: Math.min(Math.max(Math.round((toolbar.width - width) / 2), Math.ceil(periodText.x + periodText.implicitWidth) + FiliTheme.space4), (liaButton.visible ? liaButton.x : windowButton.visible ? windowButton.x : closeButton.visible ? closeButton.x : toolbar.width) - FiliTheme.space4 - FiliTheme.space1 - 1 - width)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: FiliTheme.space1
                 Repeater {
@@ -592,6 +588,82 @@ ApplicationWindow {
             id: side
             anchors { top: toolbar.bottom; bottom: debug.top; left: parent.left }
             folded: sideState.folded
+            // Folded to a rail, first of all the day: its name and number, a dot per event (the colour of its calendar); a click
+            // goes to today, the events are named in the tip
+            Item {
+                id: railDay
+                visible: side.folded
+                width: parent.width
+                height: visible ? 62 : 0
+                activeFocusOnTab: true
+                readonly property bool on: tools.sameDay(win.anchor, win.today)
+                readonly property string summary: win.todayEvents.length === 0 ? Fili.tr("Nothing today")
+                    : win.todayEvents.slice(0, 8).map(ev => (ev.allDay ? "" : tools.clock(ev) + "  ") + ev.title).join("\n")
+                Keys.onReturnPressed: win.goToday()
+                Keys.onSpacePressed: win.goToday()
+                Accessible.role: Accessible.Button
+                Accessible.name: Fili.tr("Today") + ", " + Qt.formatDate(win.today, "d MMMM yyyy") + ". " + summary
+                Rectangle {
+                    anchors.fill: parent
+                    color: railDay.on ? FiliTheme.selection : dayArea.containsMouse ? FiliTheme.hoverFill : "transparent"
+                }
+                Rectangle { visible: railDay.on; width: 1; height: parent.height; color: FiliTheme.accentColor }
+                FocusRing { gap: 0; shown: railDay.activeFocus }
+                Column {
+                    anchors.centerIn: parent
+                    width: parent.width
+                    Text {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: Qt.locale().dayName(win.today.getDay(), Locale.ShortFormat)
+                        font.family: FiliTheme.font
+                        font.pixelSize: FiliTheme.sizeLabel
+                        color: FiliTheme.textSecondary
+                    }
+                    Text {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: win.today.getDate()
+                        font.family: FiliTheme.font
+                        font.pixelSize: 22
+                        font.weight: FiliTheme.weightAccent
+                        color: FiliTheme.accentColor
+                    }
+                    // Four events at most; a "+" says there are more
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        height: 8
+                        spacing: 3
+                        Repeater {
+                            model: win.todayEvents.slice(0, 4)
+                            Rectangle {
+                                required property var modelData
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 5
+                                height: 5
+                                radius: 2.5
+                                color: tools.colorOf(modelData)
+                            }
+                        }
+                        Text {
+                            visible: win.todayEvents.length > 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "+"
+                            font.family: FiliTheme.font
+                            font.pixelSize: FiliTheme.sizeLabel
+                            color: FiliTheme.textSecondary
+                        }
+                    }
+                }
+                MouseArea {
+                    id: dayArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: win.goToday()
+                    onEntered: win.showTip(railDay, railDay.summary)
+                    onExited: win.hideTip(railDay)
+                }
+            }
             MiniMonth {
                 visible: !side.folded
                 width: parent.width - 2 * FiliTheme.space2
@@ -620,10 +692,16 @@ ApplicationWindow {
                     Item {
                         id: calRow
                         required property var modelData
+                        // On the rail: the name under the box on two lines at most, the first word then the rest, so that "Work" and
+                        // "Work 2" stay apart (an address is cut before its @)
+                        readonly property var words: modelData.name.split("@")[0].split(/\s+/).filter(w => w !== "")
+                        readonly property var railWords: words.length > 1 ? [words[0], words.slice(1).join(" ")] : words
+                        function show() { win.setCalendar(modelData.slug, "hidden", modelData.hidden ? "false" : "true"); }
                         width: parent ? parent.width : 0
-                        height: side.folded ? 36 : 28
+                        height: side.folded ? 40 + 12 * Math.max(1, railWords.length) : 28
                         activeFocusOnTab: true
-                        Keys.onReturnPressed: calendarDialog.edit(calRow.modelData)
+                        Keys.onReturnPressed: side.folded ? calRow.show() : calendarDialog.edit(calRow.modelData)
+                        FocusRing { gap: 0; shown: calRow.activeFocus }
                         Rectangle {
                             anchors { fill: parent; leftMargin: FiliTheme.space2; rightMargin: FiliTheme.space2 }
                             radius: FiliTheme.radiusControl
@@ -632,16 +710,16 @@ ApplicationWindow {
                         // The colour is a check box: shown, or hidden
                         Rectangle {
                             id: calBox
-                            // Folded to a rail: the box alone, centred; a click shows or hides the calendar, the name is the tip
+                            // Folded to a rail: the box over the name; a click shows or hides the calendar, the full name is the tip
                             x: side.folded ? (parent.width - width) / 2 : FiliTheme.margin
-                            anchors.verticalCenter: parent.verticalCenter
+                            y: side.folded ? 10 : (parent.height - height) / 2
                             width: 14
                             height: 14
                             radius: 4
                             color: calRow.modelData.hidden ? "transparent" : tools.colorOf(calRow.modelData)
                             border.width: 2
                             border.color: tools.colorOf(calRow.modelData)
-                            MouseArea { anchors.fill: parent; anchors.margins: -5; onClicked: win.setCalendar(calRow.modelData.slug, "hidden", calRow.modelData.hidden ? "false" : "true") }
+                            MouseArea { anchors.fill: parent; anchors.margins: -5; onClicked: calRow.show() }
                             Accessible.role: Accessible.CheckBox
                             Accessible.name: calRow.modelData.name
                             Accessible.checked: !calRow.modelData.hidden
@@ -655,11 +733,30 @@ ApplicationWindow {
                             font.pixelSize: FiliTheme.size
                             color: calRow.modelData.hidden ? FiliTheme.muted : FiliTheme.text
                         }
+                        Column {
+                            visible: side.folded
+                            anchors { left: parent.left; right: parent.right; leftMargin: 3; rightMargin: 3; top: calBox.bottom; topMargin: FiliTheme.space1 }
+                            Repeater {
+                                model: calRow.railWords
+                                Text {
+                                    required property string modelData
+                                    width: parent.width
+                                    height: 12
+                                    verticalAlignment: Text.AlignVCenter
+                                    horizontalAlignment: Text.AlignHCenter
+                                    elide: Text.ElideRight
+                                    text: modelData
+                                    font.family: FiliTheme.font
+                                    font.pixelSize: FiliTheme.sizeLabel
+                                    color: calRow.modelData.hidden ? FiliTheme.muted : FiliTheme.textSecondary
+                                }
+                            }
+                        }
                         MouseArea {
                             id: calArea
                             anchors { fill: parent; leftMargin: side.folded ? 0 : calBox.x + calBox.width + 6 }
                             hoverEnabled: true
-                            onClicked: side.folded ? win.setCalendar(calRow.modelData.slug, "hidden", calRow.modelData.hidden ? "false" : "true") : calendarDialog.edit(calRow.modelData)
+                            onClicked: side.folded ? calRow.show() : calendarDialog.edit(calRow.modelData)
                             onEntered: if (side.folded) win.showTip(calRow, calRow.modelData.name)
                             onExited: if (side.folded) win.hideTip(calRow)
                         }

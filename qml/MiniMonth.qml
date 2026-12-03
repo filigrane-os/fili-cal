@@ -30,7 +30,10 @@ Item {
             font.weight: FiliTheme.weightAccent
             color: FiliTheme.text
         }
-        FiliIconButton { anchors { right: nextBtn.left; verticalCenter: parent.verticalCenter }
+        // Back to today, between the two arrows
+        FiliIconButton { id: todayBtn; anchors { right: nextBtn.left; verticalCenter: parent.verticalCenter }
+            name: "circle"; iconSize: 8; width: 22; tip: Fili.tr("Today"); onClicked: { m.shift = 0; m.picked(m.today); } }
+        FiliIconButton { anchors { right: todayBtn.left; verticalCenter: parent.verticalCenter }
             name: "chevron-left"; iconSize: 14; width: 22; tip: Fili.tr("Previous month"); onClicked: m.shift -= 1 }
         FiliIconButton { id: nextBtn; anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter }
             name: "chevron-right"; iconSize: 14; width: 22; tip: Fili.tr("Next month"); onClicked: m.shift += 1 }
