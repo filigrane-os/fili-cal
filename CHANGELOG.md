@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- The window follows the theme in use, named themes included (Luxe...): the theme is read by the kit.
+
 ## 0.4.0
 
 - The sidebar folds to a rail: the day with a dot per event, then the calendars with their names. Button at the start of
