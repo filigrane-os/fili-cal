@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- Print: File > Print… (Ctrl+P) prints the view shown (month table or agenda list)
+
 ## 0.4.2
 
 - Theme: fili-ui 0.20.0 (the theme's colours by name, secondary and info roles).
