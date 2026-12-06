@@ -190,6 +190,11 @@
       "keys": "Ctrl+E"
     },
     {
+      "name": "print",
+      "label": "Print…",
+      "keys": "Ctrl+P"
+    },
+    {
       "name": "add-account",
       "label": "Add Account…",
       "keys": "Ctrl+Alt+A"

@@ -21,7 +21,9 @@ struct Change {
 static PENDING: Mutex<Vec<Change>> = Mutex::new(Vec::new());
 
 fn pending() -> std::sync::MutexGuard<'static, Vec<Change>> {
-    PENDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    PENDING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn dir() -> PathBuf {
@@ -29,7 +31,10 @@ fn dir() -> PathBuf {
 }
 
 fn cursor() -> u64 {
-    fs::read_to_string(dir().join("cursor")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0)
+    fs::read_to_string(dir().join("cursor"))
+        .ok()
+        .and_then(|t| t.trim().parse().ok())
+        .unwrap_or(0)
 }
 
 fn tx_path(n: u64) -> PathBuf {
@@ -39,7 +44,12 @@ fn tx_path(n: u64) -> PathBuf {
 /// A file of the store changed (None = it did not exist, or does not any more)
 pub fn record(cal: &str, id: &str, before: Option<String>, after: Option<String>) {
     if before != after {
-        pending().push(Change { cal: cal.to_string(), id: id.to_string(), before, after });
+        pending().push(Change {
+            cal: cal.to_string(),
+            id: id.to_string(),
+            before,
+            after,
+        });
     }
 }
 
@@ -56,7 +66,10 @@ pub fn commit(label: &str) {
     while fs::remove_file(tx_path(gone)).is_ok() {
         gone += 1;
     }
-    let rows: Vec<Value> = changes.iter().map(|c| json!({"cal": c.cal, "id": c.id, "before": c.before, "after": c.after})).collect();
+    let rows: Vec<Value> = changes
+        .iter()
+        .map(|c| json!({"cal": c.cal, "id": c.id, "before": c.before, "after": c.after}))
+        .collect();
     let tx = json!({"label": label, "changes": rows});
     if fs::write(tx_path(n + 1), tx.to_string()).is_ok() {
         let _ = fs::write(d.join("cursor"), (n + 1).to_string());
@@ -81,17 +94,25 @@ fn put(cal: &str, id: &str, text: &Option<String>) -> Result<(), String> {
 }
 
 fn read(n: u64) -> Result<Value, String> {
-    let text = fs::read_to_string(tx_path(n)).map_err(|_| crate::i18n::tr("nothing to redo").to_string())?;
+    let text = fs::read_to_string(tx_path(n))
+        .map_err(|_| crate::i18n::tr("nothing to redo").to_string())?;
     serde_json::from_str(&text).map_err(|e| e.to_string())
 }
 
 fn apply(tx: &Value, key: &str, reverse: bool) -> Result<(), String> {
-    let mut list: Vec<&Value> = tx["changes"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
+    let mut list: Vec<&Value> = tx["changes"]
+        .as_array()
+        .map(|a| a.iter().collect())
+        .unwrap_or_default();
     if reverse {
         list.reverse();
     }
     for c in list {
-        put(c["cal"].as_str().unwrap_or(""), c["id"].as_str().unwrap_or(""), &c[key].as_str().map(str::to_string))?;
+        put(
+            c["cal"].as_str().unwrap_or(""),
+            c["id"].as_str().unwrap_or(""),
+            &c[key].as_str().map(str::to_string),
+        )?;
     }
     Ok(())
 }
@@ -122,7 +143,14 @@ pub fn redo() -> Result<String, String> {
 /// (can undo, can redo, label of the step an undo would take back)
 pub fn state() -> (bool, bool, String) {
     let n = cursor();
-    let label = if n > 0 { read(n).ok().and_then(|t| t["label"].as_str().map(str::to_string)).unwrap_or_default() } else { String::new() };
+    let label = if n > 0 {
+        read(n)
+            .ok()
+            .and_then(|t| t["label"].as_str().map(str::to_string))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
     (n > 0 && tx_path(n).exists(), tx_path(n + 1).exists(), label)
 }
 
@@ -132,7 +160,9 @@ mod tests {
 
     #[test]
     fn a_step_is_undone_and_done_again_and_a_new_step_ends_the_redo_line() {
-        let _turn = cli::STORE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _turn = cli::STORE_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let tmp = std::env::temp_dir().join(format!("fili-cal-undo-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         // SAFETY: only this test of the program sets these variables
@@ -140,7 +170,15 @@ mod tests {
             std::env::set_var("XDG_DATA_HOME", tmp.join("data"));
             std::env::set_var("XDG_STATE_HOME", tmp.join("state"));
         }
-        let e = |t: &str| crate::ics::Event { uid: "u@x".into(), summary: t.into(), start: chrono::NaiveDate::from_ymd_opt(2026, 11, 25).unwrap().and_hms_opt(9, 0, 0).unwrap(), ..Default::default() };
+        let e = |t: &str| crate::ics::Event {
+            uid: "u@x".into(),
+            summary: t.into(),
+            start: chrono::NaiveDate::from_ymd_opt(2026, 11, 25)
+                .unwrap()
+                .and_hms_opt(9, 0, 0)
+                .unwrap(),
+            ..Default::default()
+        };
         cli::save("a1", &e("one")).unwrap();
         commit("add one");
         cli::save("a1", &e("two")).unwrap();

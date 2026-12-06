@@ -19,26 +19,50 @@ pub fn known(tzid: &str) -> bool {
 
 /// The wall time of `epoch` in the zone (the system zone when floating or unknown)
 pub fn epoch_to_wall(epoch: i64, tzid: Option<&str>) -> NaiveDateTime {
-    let Some(tz) = tzid.and_then(resolve) else { return crate::when::from_epoch(epoch) };
-    let Ok(ts) = jiff::Timestamp::from_second(epoch) else { return crate::when::from_epoch(epoch) };
+    let Some(tz) = tzid.and_then(resolve) else {
+        return crate::when::from_epoch(epoch);
+    };
+    let Ok(ts) = jiff::Timestamp::from_second(epoch) else {
+        return crate::when::from_epoch(epoch);
+    };
     let d = tz.to_datetime(ts);
-    NaiveDate::from_ymd_opt(i32::from(d.year()), u32::try_from(d.month()).unwrap_or(1), u32::try_from(d.day()).unwrap_or(1))
-        .and_then(|day| day.and_hms_opt(u32::try_from(d.hour()).unwrap_or(0), u32::try_from(d.minute()).unwrap_or(0), u32::try_from(d.second()).unwrap_or(0)))
-        .unwrap_or_default()
+    NaiveDate::from_ymd_opt(
+        i32::from(d.year()),
+        u32::try_from(d.month()).unwrap_or(1),
+        u32::try_from(d.day()).unwrap_or(1),
+    )
+    .and_then(|day| {
+        day.and_hms_opt(
+            u32::try_from(d.hour()).unwrap_or(0),
+            u32::try_from(d.minute()).unwrap_or(0),
+            u32::try_from(d.second()).unwrap_or(0),
+        )
+    })
+    .unwrap_or_default()
 }
 
 /// The epoch of a wall time in the zone (the system zone when floating or unknown; the later hour when it exists twice
 /// is not chosen: the earlier one, as for local times)
 pub fn wall_to_epoch(wall: NaiveDateTime, tzid: Option<&str>) -> i64 {
-    let Some(tz) = tzid.and_then(resolve) else { return crate::when::to_epoch(wall) };
-    let (Ok(year), Ok(month), Ok(day), Ok(hour), Ok(minute), Ok(second)) =
-        (i16::try_from(wall.year()), i8::try_from(wall.month()), i8::try_from(wall.day()), i8::try_from(wall.hour()), i8::try_from(wall.minute()), i8::try_from(wall.second()))
-    else {
+    let Some(tz) = tzid.and_then(resolve) else {
+        return crate::when::to_epoch(wall);
+    };
+    let (Ok(year), Ok(month), Ok(day), Ok(hour), Ok(minute), Ok(second)) = (
+        i16::try_from(wall.year()),
+        i8::try_from(wall.month()),
+        i8::try_from(wall.day()),
+        i8::try_from(wall.hour()),
+        i8::try_from(wall.minute()),
+        i8::try_from(wall.second()),
+    ) else {
         return crate::when::to_epoch(wall);
     };
     let dt = civil::datetime(year, month, day, hour, minute, second, 0);
     // `compatible`: a time in a gap moves forward, an ambiguous one takes the earlier hour
-    tz.to_ambiguous_zoned(dt).compatible().map_or_else(|_| crate::when::to_epoch(wall), |z| z.timestamp().as_second())
+    tz.to_ambiguous_zoned(dt).compatible().map_or_else(
+        |_| crate::when::to_epoch(wall),
+        |z| z.timestamp().as_second(),
+    )
 }
 
 /// A wall time of one zone as the wall time of another (None = the system zone)
@@ -72,12 +96,31 @@ mod tests {
         if !known("Europe/Paris") {
             return;
         }
-        assert_eq!(epoch_to_wall(wall_to_epoch(dt("2026-01-15T12:00"), Some("UTC")), Some("Europe/Paris")), dt("2026-01-15T13:00"));
-        assert_eq!(epoch_to_wall(wall_to_epoch(dt("2026-07-15T12:00"), Some("UTC")), Some("Europe/Paris")), dt("2026-07-15T14:00"));
+        assert_eq!(
+            epoch_to_wall(
+                wall_to_epoch(dt("2026-01-15T12:00"), Some("UTC")),
+                Some("Europe/Paris")
+            ),
+            dt("2026-01-15T13:00")
+        );
+        assert_eq!(
+            epoch_to_wall(
+                wall_to_epoch(dt("2026-07-15T12:00"), Some("UTC")),
+                Some("Europe/Paris")
+            ),
+            dt("2026-07-15T14:00")
+        );
     }
     #[test]
     fn unknown_zone_is_floating() {
         assert!(!known("W. Europe Standard Time"));
-        assert_eq!(convert(dt("2026-01-15T12:00"), Some("W. Europe Standard Time"), None), dt("2026-01-15T12:00"));
+        assert_eq!(
+            convert(
+                dt("2026-01-15T12:00"),
+                Some("W. Europe Standard Time"),
+                None
+            ),
+            dt("2026-01-15T12:00")
+        );
     }
 }

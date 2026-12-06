@@ -31,14 +31,34 @@ pub struct Rule {
 }
 
 impl Rule {
-    pub fn simple(freq: Freq, interval: u32, count: Option<u32>, until: Option<NaiveDateTime>) -> Rule {
-        Rule { freq, interval, count, until, by_day: vec![], by_monthday: vec![], by_month: vec![], by_setpos: vec![], wkst: Weekday::Mon, extra: vec![] }
+    pub fn simple(
+        freq: Freq,
+        interval: u32,
+        count: Option<u32>,
+        until: Option<NaiveDateTime>,
+    ) -> Rule {
+        Rule {
+            freq,
+            interval,
+            count,
+            until,
+            by_day: vec![],
+            by_monthday: vec![],
+            by_month: vec![],
+            by_setpos: vec![],
+            wkst: Weekday::Mon,
+            extra: vec![],
+        }
     }
     /// Has parts the editor cannot show as "every N days / weeks / months / years" (the rule is then "custom")
     pub fn is_custom(&self, start: NaiveDateTime) -> bool {
-        let day_ok = self.by_day.is_empty() || (self.freq == Freq::Weekly && self.by_day == [(0, start.weekday())]);
-        let monthday_ok = self.by_monthday.is_empty() || (self.freq == Freq::Monthly && self.by_monthday == [i32::try_from(start.day()).unwrap_or(0)]);
-        let month_ok = self.by_month.is_empty() || (self.freq == Freq::Yearly && self.by_month == [start.month()]);
+        let day_ok = self.by_day.is_empty()
+            || (self.freq == Freq::Weekly && self.by_day == [(0, start.weekday())]);
+        let monthday_ok = self.by_monthday.is_empty()
+            || (self.freq == Freq::Monthly
+                && self.by_monthday == [i32::try_from(start.day()).unwrap_or(0)]);
+        let month_ok = self.by_month.is_empty()
+            || (self.freq == Freq::Yearly && self.by_month == [start.month()]);
         !(day_ok && monthday_ok && month_ok) || !self.by_setpos.is_empty() || !self.extra.is_empty()
     }
     /// The text of the RRULE property
@@ -48,16 +68,60 @@ impl Rule {
             s += &format!(";COUNT={c}");
         }
         if let Some(u) = self.until {
-            s += &if all_day { format!(";UNTIL={}", u.format("%Y%m%d")) } else { format!(";UNTIL={}", fmt_dt(u)) };
+            s += &if all_day {
+                format!(";UNTIL={}", u.format("%Y%m%d"))
+            } else {
+                format!(";UNTIL={}", fmt_dt(u))
+            };
         }
         if !self.by_day.is_empty() {
-            let days: Vec<String> = self.by_day.iter().map(|(n, w)| if *n == 0 { weekday_code(*w).to_string() } else { format!("{n}{}", weekday_code(*w)) }).collect();
+            let days: Vec<String> = self
+                .by_day
+                .iter()
+                .map(|(n, w)| {
+                    if *n == 0 {
+                        weekday_code(*w).to_string()
+                    } else {
+                        format!("{n}{}", weekday_code(*w))
+                    }
+                })
+                .collect();
             s += &format!(";BYDAY={}", days.join(","));
         }
-        let list = |name: &str, v: &[i64]| if v.is_empty() { String::new() } else { format!(";{name}={}", v.iter().map(i64::to_string).collect::<Vec<_>>().join(",")) };
-        s += &list("BYMONTHDAY", &self.by_monthday.iter().map(|n| i64::from(*n)).collect::<Vec<_>>());
-        s += &list("BYMONTH", &self.by_month.iter().map(|n| i64::from(*n)).collect::<Vec<_>>());
-        s += &list("BYSETPOS", &self.by_setpos.iter().map(|n| i64::from(*n)).collect::<Vec<_>>());
+        let list = |name: &str, v: &[i64]| {
+            if v.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    ";{name}={}",
+                    v.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
+                )
+            }
+        };
+        s += &list(
+            "BYMONTHDAY",
+            &self
+                .by_monthday
+                .iter()
+                .map(|n| i64::from(*n))
+                .collect::<Vec<_>>(),
+        );
+        s += &list(
+            "BYMONTH",
+            &self
+                .by_month
+                .iter()
+                .map(|n| i64::from(*n))
+                .collect::<Vec<_>>(),
+        );
+        s += &list(
+            "BYSETPOS",
+            &self
+                .by_setpos
+                .iter()
+                .map(|n| i64::from(*n))
+                .collect::<Vec<_>>(),
+        );
         if self.wkst != Weekday::Mon {
             s += &format!(";WKST={}", weekday_code(self.wkst));
         }
@@ -109,7 +173,8 @@ pub fn parse_guest(text: &str) -> Option<(String, String)> {
         (Some(a), Some(b)) if a < b => (t[..a].trim().trim_matches('"').trim(), t[a + 1..b].trim()),
         _ => ("", t),
     };
-    (email.contains('@') && !email.contains(char::is_whitespace)).then(|| (email.to_string(), name.to_string()))
+    (email.contains('@') && !email.contains(char::is_whitespace))
+        .then(|| (email.to_string(), name.to_string()))
 }
 
 impl Default for Event {
@@ -184,47 +249,98 @@ impl Event {
     }
     /// Marked as done (a reminder that was ticked): `STATUS:COMPLETED`, kept in the properties this program does not use
     pub fn done(&self) -> bool {
-        self.extra.iter().any(|l| l.to_uppercase().starts_with("STATUS:") && l.to_uppercase().contains("COMPLETED"))
+        self.extra.iter().any(|l| {
+            l.to_uppercase().starts_with("STATUS:") && l.to_uppercase().contains("COMPLETED")
+        })
     }
     pub fn set_done(&mut self, done: bool) {
-        self.extra.retain(|l| !l.to_uppercase().starts_with("STATUS:"));
+        self.extra
+            .retain(|l| !l.to_uppercase().starts_with("STATUS:"));
         if done {
             self.extra.push("STATUS:COMPLETED".into());
         }
     }
     /// The files attached to the event (`ATTACH:file:///path`): their paths
     pub fn attachments(&self) -> Vec<String> {
-        self.extra.iter().filter(|l| l.to_uppercase().starts_with("ATTACH")).filter_map(|l| l.split_once(':')).filter_map(|(_, v)| v.strip_prefix("file://")).map(percent_decode).collect()
+        self.extra
+            .iter()
+            .filter(|l| l.to_uppercase().starts_with("ATTACH"))
+            .filter_map(|l| l.split_once(':'))
+            .filter_map(|(_, v)| v.strip_prefix("file://"))
+            .map(percent_decode)
+            .collect()
     }
     /// Replaces the attached files (other ATTACH properties, such as links, stay)
     pub fn set_attachments(&mut self, paths: &[String]) {
-        self.extra.retain(|l| !(l.to_uppercase().starts_with("ATTACH") && l.split_once(':').is_some_and(|(_, v)| v.starts_with("file://"))));
+        self.extra.retain(|l| {
+            !(l.to_uppercase().starts_with("ATTACH")
+                && l.split_once(':')
+                    .is_some_and(|(_, v)| v.starts_with("file://")))
+        });
         for p in paths.iter().filter(|p| p.starts_with('/')) {
-            self.extra.push(format!("ATTACH:file://{}", percent_encode(p)));
+            self.extra
+                .push(format!("ATTACH:file://{}", percent_encode(p)));
         }
     }
     /// The guests of the event: its `ATTENDEE` lines
     pub fn guests(&self) -> Vec<Guest> {
         self.extra
             .iter()
-            .filter(|l| l.to_uppercase().starts_with("ATTENDEE") && l["ATTENDEE".len()..].starts_with([':', ';']))
+            .filter(|l| {
+                l.to_uppercase().starts_with("ATTENDEE")
+                    && l["ATTENDEE".len()..].starts_with([':', ';'])
+            })
             .filter_map(|l| {
                 let (email, name) = crate::invites::person(l);
-                let status = l.split(':').next().unwrap_or("").split(';').find_map(|p| p.to_uppercase().strip_prefix("PARTSTAT=").map(|v| v.to_lowercase())).unwrap_or_else(|| "needs-action".into());
-                (!email.is_empty()).then_some(Guest { email, name, status })
+                let status = l
+                    .split(':')
+                    .next()
+                    .unwrap_or("")
+                    .split(';')
+                    .find_map(|p| {
+                        p.to_uppercase()
+                            .strip_prefix("PARTSTAT=")
+                            .map(|v| v.to_lowercase())
+                    })
+                    .unwrap_or_else(|| "needs-action".into());
+                (!email.is_empty()).then_some(Guest {
+                    email,
+                    name,
+                    status,
+                })
             })
             .collect()
     }
     /// Replaces the guests (`(address, name)`): a guest that is already there keeps its line and its answer, the others go, the
     /// new ones are added as waiting for an answer
     pub fn set_guests(&mut self, guests: &[(String, String)]) {
-        let is_guest = |l: &String| l.to_uppercase().starts_with("ATTENDEE") && l["ATTENDEE".len()..].starts_with([':', ';']);
+        let is_guest = |l: &String| {
+            l.to_uppercase().starts_with("ATTENDEE")
+                && l["ATTENDEE".len()..].starts_with([':', ';'])
+        };
         let wanted = |email: &str| guests.iter().any(|(g, _)| g.eq_ignore_ascii_case(email));
-        self.extra.retain(|l| !is_guest(l) || wanted(&crate::invites::person(l).0));
+        self.extra
+            .retain(|l| !is_guest(l) || wanted(&crate::invites::person(l).0));
         for (email, name) in guests {
-            if !self.extra.iter().any(|l| is_guest(l) && crate::invites::person(l).0.eq_ignore_ascii_case(email)) {
-                let cn = if name.is_empty() { String::new() } else { format!(";CN={}", name.replace([';', ':', ',', '"'], " ").split_whitespace().collect::<Vec<_>>().join(" ")) };
-                self.extra.push(format!("ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE{cn}:mailto:{email}"));
+            if !self
+                .extra
+                .iter()
+                .any(|l| is_guest(l) && crate::invites::person(l).0.eq_ignore_ascii_case(email))
+            {
+                let cn = if name.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        ";CN={}",
+                        name.replace([';', ':', ',', '"'], " ")
+                            .split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    )
+                };
+                self.extra.push(format!(
+                    "ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE{cn}:mailto:{email}"
+                ));
             }
         }
     }
@@ -238,25 +354,45 @@ impl Event {
     }
     /// A wall time of the zone of the event as the views show it. A whole-day event has no zone.
     pub fn display(&self, wall: NaiveDateTime) -> NaiveDateTime {
-        if self.all_day { wall } else { zone::to_display(wall, self.tzid.as_deref()) }
+        if self.all_day {
+            wall
+        } else {
+            zone::to_display(wall, self.tzid.as_deref())
+        }
     }
     /// A time shown by the views as a wall time of the zone of the event
     pub fn from_display(&self, shown: NaiveDateTime) -> NaiveDateTime {
-        if self.all_day { shown } else { zone::from_display(shown, self.tzid.as_deref()) }
+        if self.all_day {
+            shown
+        } else {
+            zone::from_display(shown, self.tzid.as_deref())
+        }
     }
 }
 
 // ───── text ─────
 
 fn percent_encode(s: &str) -> String {
-    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+    s.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
 }
 
 pub fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let (mut out, mut i) = (Vec::new(), 0);
     while i < b.len() {
-        if b[i] == b'%' && let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) {
+        if b[i] == b'%'
+            && let Some(v) = s
+                .get(i + 1..i + 3)
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
             out.push(v);
             i += 3;
         } else {
@@ -268,7 +404,10 @@ pub fn percent_decode(s: &str) -> String {
 }
 
 fn escape(s: &str) -> String {
-    s.replace('\\', "\\\\").replace(';', "\\;").replace(',', "\\,").replace('\n', "\\n")
+    s.replace('\\', "\\\\")
+        .replace(';', "\\;")
+        .replace(',', "\\,")
+        .replace('\n', "\\n")
 }
 fn unescape(s: &str) -> String {
     let mut out = String::new();
@@ -322,13 +461,33 @@ fn fmt_trigger(secs: i64) -> String {
     if s > 0 {
         t += &format!("{s}S");
     }
-    format!("{sign}P{}{}", if d > 0 { format!("{d}D") } else { String::new() }, if t.is_empty() { String::new() } else { format!("T{t}") })
+    format!(
+        "{sign}P{}{}",
+        if d > 0 {
+            format!("{d}D")
+        } else {
+            String::new()
+        },
+        if t.is_empty() {
+            String::new()
+        } else {
+            format!("T{t}")
+        }
+    )
 }
 
 pub fn to_ics(e: &Event) -> String {
-    let mut l: Vec<String> = vec!["BEGIN:VCALENDAR".into(), "VERSION:2.0".into(), "PRODID:-//Filigrane//fili-cal//EN".into(), "BEGIN:VEVENT".into()];
+    let mut l: Vec<String> = vec![
+        "BEGIN:VCALENDAR".into(),
+        "VERSION:2.0".into(),
+        "PRODID:-//Filigrane//fili-cal//EN".into(),
+        "BEGIN:VEVENT".into(),
+    ];
     l.push(format!("UID:{}", e.uid));
-    l.push(format!("DTSTAMP:{}Z", chrono::Utc::now().format("%Y%m%dT%H%M%S")));
+    l.push(format!(
+        "DTSTAMP:{}Z",
+        chrono::Utc::now().format("%Y%m%dT%H%M%S")
+    ));
     // DTSTART, DTEND, EXDATE and RDATE share one notation: a date, a UTC time, a time with its zone, or a floating time
     let stamp = |name: &str, d: NaiveDateTime| -> String {
         if e.all_day {
@@ -380,13 +539,23 @@ pub fn to_ics(e: &Event) -> String {
 fn parse_dt(name: &str, value: &str) -> Option<(NaiveDateTime, bool, Option<String>)> {
     let v = value.trim();
     if v.len() == 8 {
-        return Some((NaiveDate::parse_from_str(v, "%Y%m%d").ok()?.and_time(NaiveTime::MIN), true, None));
+        return Some((
+            NaiveDate::parse_from_str(v, "%Y%m%d")
+                .ok()?
+                .and_time(NaiveTime::MIN),
+            true,
+            None,
+        ));
     }
     let dt = NaiveDateTime::parse_from_str(v.trim_end_matches('Z'), "%Y%m%dT%H%M%S").ok()?;
     if v.ends_with('Z') {
         return Some((dt, false, Some("UTC".into())));
     }
-    let tzid = name.split(';').skip(1).find_map(|p| p.split_once('=').filter(|(k, _)| k.eq_ignore_ascii_case("TZID")).map(|(_, z)| z.trim_matches('"').to_string()));
+    let tzid = name.split(';').skip(1).find_map(|p| {
+        p.split_once('=')
+            .filter(|(k, _)| k.eq_ignore_ascii_case("TZID"))
+            .map(|(_, z)| z.trim_matches('"').to_string())
+    });
     Some((dt, false, tzid))
 }
 
@@ -422,12 +591,19 @@ fn parse_trigger(v: &str) -> Option<i64> {
 }
 
 /// The RRULE of an event. A malformed value yields None (the rule is dropped, the event stays a single one).
-fn parse_rule(v: &str, zone_of: impl Fn(NaiveDateTime, Option<String>, bool) -> NaiveDateTime) -> Option<Rule> {
+fn parse_rule(
+    v: &str,
+    zone_of: impl Fn(NaiveDateTime, Option<String>, bool) -> NaiveDateTime,
+) -> Option<Rule> {
     let mut r = Rule::simple(Freq::Daily, 1, None, None);
     let mut freq = None;
     for part in v.split(';').filter(|p| !p.trim().is_empty()) {
         let (k, val) = part.split_once('=')?;
-        let ints = |v: &str| v.split(',').map(|n| n.trim().trim_start_matches('+').parse::<i32>().ok()).collect::<Option<Vec<i32>>>();
+        let ints = |v: &str| {
+            v.split(',')
+                .map(|n| n.trim().trim_start_matches('+').parse::<i32>().ok())
+                .collect::<Option<Vec<i32>>>()
+        };
         match k.to_uppercase().as_str() {
             "FREQ" => freq = Some(Freq::parse(val)?),
             "INTERVAL" => r.interval = val.parse::<u32>().ok()?.max(1),
@@ -440,12 +616,21 @@ fn parse_rule(v: &str, zone_of: impl Fn(NaiveDateTime, Option<String>, bool) -> 
                 for tok in val.split(',') {
                     let tok = tok.trim();
                     let (n, code) = tok.split_at(tok.len().checked_sub(2)?);
-                    let n = if n.is_empty() { 0 } else { n.trim_start_matches('+').parse().ok()? };
+                    let n = if n.is_empty() {
+                        0
+                    } else {
+                        n.trim_start_matches('+').parse().ok()?
+                    };
                     r.by_day.push((n, parse_weekday(code)?));
                 }
             }
             "BYMONTHDAY" => r.by_monthday = ints(val)?,
-            "BYMONTH" => r.by_month = ints(val)?.into_iter().filter_map(|n| u32::try_from(n).ok()).collect(),
+            "BYMONTH" => {
+                r.by_month = ints(val)?
+                    .into_iter()
+                    .filter_map(|n| u32::try_from(n).ok())
+                    .collect()
+            }
             "BYSETPOS" => r.by_setpos = ints(val)?,
             "WKST" => r.wkst = parse_weekday(val)?,
             _ => r.extra.push(format!("{k}={val}")),
@@ -490,14 +675,41 @@ struct Pending {
     end: Option<(NaiveDateTime, Option<String>)>,
 }
 
-const KNOWN: [&str; 12] = ["UID", "SUMMARY", "LOCATION", "DESCRIPTION", "DTSTART", "DTEND", "DURATION", "RRULE", "EXDATE", "RDATE", "DTSTAMP", "RECURRENCE-ID"];
+const KNOWN: [&str; 12] = [
+    "UID",
+    "SUMMARY",
+    "LOCATION",
+    "DESCRIPTION",
+    "DTSTART",
+    "DTEND",
+    "DURATION",
+    "RRULE",
+    "EXDATE",
+    "RDATE",
+    "DTSTAMP",
+    "RECURRENCE-ID",
+];
 
-fn finish(mut e: Event, p: Pending, out: &mut Vec<Event>, overrides: &mut Vec<(String, NaiveDateTime, Event)>) {
+fn finish(
+    mut e: Event,
+    p: Pending,
+    out: &mut Vec<Event>,
+    overrides: &mut Vec<(String, NaiveDateTime, Event)>,
+) {
     if e.uid.is_empty() {
-        e.uid = format!("{}@import", crate::short_hash(&format!("{}{}", e.summary, e.start)));
+        e.uid = format!(
+            "{}@import",
+            crate::short_hash(&format!("{}{}", e.summary, e.start))
+        );
     }
     // times of other zones than the one of the start are brought to it
-    let into = |d: NaiveDateTime, tz: Option<String>| if e.all_day { d } else { zone::convert(d, tz.as_deref().or(e.tzid.as_deref()), e.tzid.as_deref()) };
+    let into = |d: NaiveDateTime, tz: Option<String>| {
+        if e.all_day {
+            d
+        } else {
+            zone::convert(d, tz.as_deref().or(e.tzid.as_deref()), e.tzid.as_deref())
+        }
+    };
     e.end = match (p.end, p.duration) {
         (Some((d, tz)), _) => Some(into(d, tz)),
         (None, Some(secs)) => Some(e.start + Duration::seconds(secs)),
@@ -506,10 +718,19 @@ fn finish(mut e: Event, p: Pending, out: &mut Vec<Event>, overrides: &mut Vec<(S
     };
     if let Some(text) = &p.rrule {
         let (tzid, all) = (e.tzid.clone(), e.all_day);
-        e.rule = parse_rule(text, |d, tz, d_all| if all || d_all { d } else { zone::convert(d, tz.as_deref().or(tzid.as_deref()), tzid.as_deref()) });
+        e.rule = parse_rule(text, |d, tz, d_all| {
+            if all || d_all {
+                d
+            } else {
+                zone::convert(d, tz.as_deref().or(tzid.as_deref()), tzid.as_deref())
+            }
+        });
         // a whole-day UNTIL, on a timed event, lasts until the end of that day
         if let (Some(r), false) = (e.rule.as_mut(), e.all_day)
-            && text.to_uppercase().split(';').any(|x| x.starts_with("UNTIL=") && x.len() == 14)
+            && text
+                .to_uppercase()
+                .split(';')
+                .any(|x| x.starts_with("UNTIL=") && x.len() == 14)
             && let Some(u) = r.until
         {
             r.until = Some(u + Duration::hours(23) + Duration::minutes(59) + Duration::seconds(59));
@@ -522,7 +743,9 @@ fn finish(mut e: Event, p: Pending, out: &mut Vec<Event>, overrides: &mut Vec<(S
     for a in p.alarms {
         let first = match (a.relative, a.absolute) {
             (Some(s), _) => Some(if a.related_end { s - len } else { s }),
-            (None, Some((d, tz))) => Some(start_epoch - zone::wall_to_epoch(d, tz.as_deref().or(Some("UTC")))),
+            (None, Some((d, tz))) => {
+                Some(start_epoch - zone::wall_to_epoch(d, tz.as_deref().or(Some("UTC"))))
+            }
             _ => None,
         };
         if let Some(f) = first {
@@ -538,7 +761,15 @@ fn finish(mut e: Event, p: Pending, out: &mut Vec<Event>, overrides: &mut Vec<(S
         // a changed occurrence of a series: it becomes an event of its own and the series skips that occurrence
         Some((d, tz)) => {
             let master_tz = tz.or_else(|| e.tzid.clone());
-            overrides.push((e.uid.clone(), d, Event { uid: format!("{}-{}", e.uid, d.format("%Y%m%dT%H%M%S")), tzid: e.tzid.clone().or(master_tz), ..e }));
+            overrides.push((
+                e.uid.clone(),
+                d,
+                Event {
+                    uid: format!("{}-{}", e.uid, d.format("%Y%m%dT%H%M%S")),
+                    tzid: e.tzid.clone().or(master_tz),
+                    ..e
+                },
+            ));
         }
         None => out.push(e),
     }
@@ -553,7 +784,9 @@ pub fn parse_ics(text: &str) -> Vec<Event> {
     // nested components other than VALARM (a VTIMEZONE is not inside a VEVENT) are skipped until their END
     let mut depth_skip = 0u32;
     for line in unfold(text) {
-        let Some((name, value)) = line.split_once(':') else { continue };
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
         let prop = name.split(';').next().unwrap_or("").to_uppercase();
         if depth_skip > 0 {
             match prop.as_str() {
@@ -606,17 +839,36 @@ pub fn parse_ics(text: &str) -> Vec<Event> {
             ("DTEND", Some((_, p))) => p.end = parse_dt(name, value).map(|(d, _, tz)| (d, tz)),
             ("DURATION", Some((_, p))) => p.duration = parse_trigger(value).map(|s| -s),
             ("RRULE", Some((_, p))) => p.rrule = Some(value.to_string()),
-            ("RECURRENCE-ID", Some((_, p))) => p.recurrence_id = parse_dt(name, value).map(|(d, _, tz)| (d, tz)),
-            ("EXDATE", Some((_, p))) => p.exdates.extend(value.split(',').filter_map(|v| parse_dt(name, v).map(|(d, _, tz)| (d, tz)))),
-            ("RDATE", Some((_, p))) => p.rdates.extend(value.split(',').filter(|v| !v.contains('/')).filter_map(|v| parse_dt(name, v).map(|(d, _, tz)| (d, tz)))),
-            (other, Some((e, _))) if !KNOWN.contains(&other) && other != "BEGIN" && other != "END" => e.extra.push(line.clone()),
+            ("RECURRENCE-ID", Some((_, p))) => {
+                p.recurrence_id = parse_dt(name, value).map(|(d, _, tz)| (d, tz))
+            }
+            ("EXDATE", Some((_, p))) => p.exdates.extend(
+                value
+                    .split(',')
+                    .filter_map(|v| parse_dt(name, v).map(|(d, _, tz)| (d, tz))),
+            ),
+            ("RDATE", Some((_, p))) => p.rdates.extend(
+                value
+                    .split(',')
+                    .filter(|v| !v.contains('/'))
+                    .filter_map(|v| parse_dt(name, v).map(|(d, _, tz)| (d, tz))),
+            ),
+            (other, Some((e, _)))
+                if !KNOWN.contains(&other) && other != "BEGIN" && other != "END" =>
+            {
+                e.extra.push(line.clone())
+            }
             _ => {}
         }
     }
     for (uid, when, ev) in overrides {
         // the series skips the occurrence that was changed; the changed one stays an event of its own
         if let Some(master) = out.iter_mut().find(|m| m.uid == uid && m.rule.is_some()) {
-            let skip = if master.all_day { when } else { zone::convert(when, ev.tzid.as_deref(), master.tzid.as_deref()) };
+            let skip = if master.all_day {
+                when
+            } else {
+                zone::convert(when, ev.tzid.as_deref(), master.tzid.as_deref())
+            };
             master.skip.push(skip);
         }
         out.push(ev);
@@ -630,7 +882,11 @@ pub fn parse_ics(text: &str) -> Vec<Event> {
 fn period_start(freq: Freq, d: NaiveDate, wkst: Weekday) -> NaiveDate {
     match freq {
         Freq::Daily => d,
-        Freq::Weekly => d - Duration::days(i64::from((d.weekday().num_days_from_monday() + 7 - wkst.num_days_from_monday()) % 7)),
+        Freq::Weekly => {
+            d - Duration::days(i64::from(
+                (d.weekday().num_days_from_monday() + 7 - wkst.num_days_from_monday()) % 7,
+            ))
+        }
         Freq::Monthly => d.with_day(1).unwrap_or(d),
         Freq::Yearly => NaiveDate::from_ymd_opt(d.year(), 1, 1).unwrap_or(d),
     }
@@ -644,7 +900,11 @@ fn add_periods(freq: Freq, base: NaiveDate, n: i64) -> Option<NaiveDate> {
         Freq::Monthly | Freq::Yearly => {
             let months = if freq == Freq::Monthly { n } else { n * 12 };
             let total = i64::from(base.year()) * 12 + i64::from(base.month0()) + months;
-            NaiveDate::from_ymd_opt(i32::try_from(total.div_euclid(12)).ok()?, u32::try_from(total.rem_euclid(12)).ok()? + 1, 1)
+            NaiveDate::from_ymd_opt(
+                i32::try_from(total.div_euclid(12)).ok()?,
+                u32::try_from(total.rem_euclid(12)).ok()? + 1,
+                1,
+            )
         }
     }
 }
@@ -654,13 +914,20 @@ fn periods_between(freq: Freq, a: NaiveDate, b: NaiveDate) -> i64 {
     match freq {
         Freq::Daily => (b - a).num_days(),
         Freq::Weekly => (b - a).num_days().div_euclid(7),
-        Freq::Monthly => (i64::from(b.year()) - i64::from(a.year())) * 12 + i64::from(b.month()) - i64::from(a.month()),
+        Freq::Monthly => {
+            (i64::from(b.year()) - i64::from(a.year())) * 12 + i64::from(b.month())
+                - i64::from(a.month())
+        }
         Freq::Yearly => i64::from(b.year()) - i64::from(a.year()),
     }
 }
 
 fn days_in_month(y: i32, m: u32) -> u32 {
-    let next = if m == 12 { NaiveDate::from_ymd_opt(y + 1, 1, 1) } else { NaiveDate::from_ymd_opt(y, m + 1, 1) };
+    let next = if m == 12 {
+        NaiveDate::from_ymd_opt(y + 1, 1, 1)
+    } else {
+        NaiveDate::from_ymd_opt(y, m + 1, 1)
+    };
     next.and_then(|n| n.pred_opt()).map_or(30, |d| d.day())
 }
 
@@ -677,9 +944,16 @@ fn weekday_matches(d: NaiveDate, by_day: &[(i32, Weekday)], in_year: bool) -> bo
             let last = NaiveDate::from_ymd_opt(d.year(), 12, 31).map_or(365, |l| l.ordinal());
             ((d.ordinal() - 1) / 7 + 1, (last - d.ordinal()) / 7 + 1)
         } else {
-            ((d.day() - 1) / 7 + 1, (days_in_month(d.year(), d.month()) - d.day()) / 7 + 1)
+            (
+                (d.day() - 1) / 7 + 1,
+                (days_in_month(d.year(), d.month()) - d.day()) / 7 + 1,
+            )
         };
-        if *n > 0 { i64::from(idx) == i64::from(*n) } else { i64::from(total) == i64::from(-*n) }
+        if *n > 0 {
+            i64::from(idx) == i64::from(*n)
+        } else {
+            i64::from(total) == i64::from(-*n)
+        }
     })
 }
 
@@ -695,9 +969,14 @@ fn candidates(rule: &Rule, start: NaiveDate, period: NaiveDate) -> Vec<NaiveDate
     let mut days: Vec<NaiveDate> = Vec::new();
     match rule.freq {
         Freq::Daily => days.push(period),
-        Freq::Weekly => days.extend((0..7).filter_map(|i| period.checked_add_signed(Duration::days(i)))),
+        Freq::Weekly => {
+            days.extend((0..7).filter_map(|i| period.checked_add_signed(Duration::days(i))))
+        }
         Freq::Monthly | Freq::Yearly => {
-            let year_wide = rule.freq == Freq::Yearly && rule.by_month.is_empty() && rule.by_monthday.is_empty() && !rule.by_day.is_empty();
+            let year_wide = rule.freq == Freq::Yearly
+                && rule.by_month.is_empty()
+                && rule.by_monthday.is_empty()
+                && !rule.by_day.is_empty();
             let months: Vec<u32> = if rule.freq == Freq::Monthly {
                 vec![period.month()]
             } else if !rule.by_month.is_empty() {
@@ -708,20 +987,33 @@ fn candidates(rule: &Rule, start: NaiveDate, period: NaiveDate) -> Vec<NaiveDate
                 (1..=12).collect()
             };
             for m in months.into_iter().filter(|m| (1..=12).contains(m)) {
-                days.extend((1..=days_in_month(period.year(), m)).filter_map(|d| NaiveDate::from_ymd_opt(period.year(), m, d)));
+                days.extend(
+                    (1..=days_in_month(period.year(), m))
+                        .filter_map(|d| NaiveDate::from_ymd_opt(period.year(), m, d)),
+                );
             }
             // No BYMONTHDAY and no BYDAY: the day of the start (a month that has no such day gives nothing)
             if rule.by_monthday.is_empty() && rule.by_day.is_empty() {
                 days.retain(|d| d.day() == start.day());
             } else {
-                days.retain(|d| (rule.by_monthday.is_empty() || monthday_matches(*d, &rule.by_monthday)) && (rule.by_day.is_empty() || weekday_matches(*d, &rule.by_day, year_wide)));
+                days.retain(|d| {
+                    (rule.by_monthday.is_empty() || monthday_matches(*d, &rule.by_monthday))
+                        && (rule.by_day.is_empty() || weekday_matches(*d, &rule.by_day, year_wide))
+                });
             }
         }
     }
     if matches!(rule.freq, Freq::Daily | Freq::Weekly) {
         let weekly_default = [(0, start.weekday())];
-        let by_day: &[(i32, Weekday)] = if rule.freq == Freq::Weekly && rule.by_day.is_empty() { &weekly_default } else { &rule.by_day };
-        days.retain(|d| (by_day.is_empty() || by_day.iter().any(|(_, w)| d.weekday() == *w)) && (rule.by_monthday.is_empty() || monthday_matches(*d, &rule.by_monthday)));
+        let by_day: &[(i32, Weekday)] = if rule.freq == Freq::Weekly && rule.by_day.is_empty() {
+            &weekly_default
+        } else {
+            &rule.by_day
+        };
+        days.retain(|d| {
+            (by_day.is_empty() || by_day.iter().any(|(_, w)| d.weekday() == *w))
+                && (rule.by_monthday.is_empty() || monthday_matches(*d, &rule.by_monthday))
+        });
     }
     days.retain(|d| month_ok(*d));
     days.sort();
@@ -732,8 +1024,15 @@ fn candidates(rule: &Rule, start: NaiveDate, period: NaiveDate) -> Vec<NaiveDate
             .by_setpos
             .iter()
             .filter_map(|p| {
-                let i = if *p > 0 { i64::from(*p) - 1 } else { n + i64::from(*p) };
-                usize::try_from(i).ok().filter(|_| i >= 0 && i < n).map(|i| days[i])
+                let i = if *p > 0 {
+                    i64::from(*p) - 1
+                } else {
+                    n + i64::from(*p)
+                };
+                usize::try_from(i)
+                    .ok()
+                    .filter(|_| i >= 0 && i < n)
+                    .map(|i| days[i])
             })
             .collect();
         days = picked;
@@ -759,11 +1058,17 @@ fn series(e: &Event, rule: &Rule, from: NaiveDateTime, to: NaiveDateTime) -> Vec
     let mut out = Vec::new();
     let mut seen = u32::from(p == 0);
     // The start is the first occurrence, even when the rule would not give it (RFC 5545 section 3.8.5.3)
-    if p == 0 && e.start < to && rule.until.is_none_or(|u| e.start <= u) && rule.count.is_none_or(|c| c > 0) {
+    if p == 0
+        && e.start < to
+        && rule.until.is_none_or(|u| e.start <= u)
+        && rule.count.is_none_or(|c| c > 0)
+    {
         out.push(e.start);
     }
     for _ in 0..200_000 {
-        let Some(base) = add_periods(rule.freq, first, p * interval) else { break };
+        let Some(base) = add_periods(rule.freq, first, p * interval) else {
+            break;
+        };
         if base > to.date() + Duration::days(1) {
             break;
         }
@@ -795,7 +1100,10 @@ pub fn occurrences(e: &Event, from: NaiveDateTime, to: NaiveDateTime) -> Vec<Nai
         d < to && (d >= from || d + len > from) && !e.skip.contains(&s)
     };
     // The window in the zone of the event, widened by a day on each side (zones differ by up to a day)
-    let (wall_from, wall_to) = (e.from_display(from) - Duration::days(1), e.from_display(to) + Duration::days(1));
+    let (wall_from, wall_to) = (
+        e.from_display(from) - Duration::days(1),
+        e.from_display(to) + Duration::days(1),
+    );
     let mut walls: Vec<NaiveDateTime> = match &e.rule {
         None => vec![e.start],
         Some(rule) => series(e, rule, wall_from, wall_to),
@@ -803,7 +1111,11 @@ pub fn occurrences(e: &Event, from: NaiveDateTime, to: NaiveDateTime) -> Vec<Nai
     walls.extend(e.rdate.iter().copied());
     walls.sort();
     walls.dedup();
-    walls.into_iter().filter(|s| visible(*s)).map(shown).collect()
+    walls
+        .into_iter()
+        .filter(|s| visible(*s))
+        .map(shown)
+        .collect()
 }
 
 #[cfg(test)]
@@ -814,7 +1126,16 @@ mod tests {
         NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M").unwrap()
     }
     fn ev() -> Event {
-        Event { uid: "u1@filigrane".into(), summary: "Dentist, 2nd floor; bring card".into(), place: "Rue 1".into(), note: "line1\nline2".into(), start: dt("2026-11-25T14:00"), end: Some(dt("2026-11-25T15:00")), alarms: vec![600, 0], ..Event::default() }
+        Event {
+            uid: "u1@filigrane".into(),
+            summary: "Dentist, 2nd floor; bring card".into(),
+            place: "Rue 1".into(),
+            note: "line1\nline2".into(),
+            start: dt("2026-11-25T14:00"),
+            end: Some(dt("2026-11-25T15:00")),
+            alarms: vec![600, 0],
+            ..Event::default()
+        }
     }
     #[test]
     fn round_trip() {
@@ -835,12 +1156,26 @@ mod tests {
     }
     #[test]
     fn all_day_and_utc() {
-        let e = parse_ics("BEGIN:VEVENT\r\nUID:a\r\nDTSTART;VALUE=DATE:20261224\r\nSUMMARY:Eve\r\nEND:VEVENT\r\n");
+        let e = parse_ics(
+            "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;VALUE=DATE:20261224\r\nSUMMARY:Eve\r\nEND:VEVENT\r\n",
+        );
         assert_eq!((e[0].all_day, e[0].start), (true, dt("2026-12-24T00:00")));
-        let u = parse_ics("BEGIN:VEVENT\r\nUID:b\r\nDTSTART:20261224T120000Z\r\nSUMMARY:x\r\nEND:VEVENT\r\n");
+        let u = parse_ics(
+            "BEGIN:VEVENT\r\nUID:b\r\nDTSTART:20261224T120000Z\r\nSUMMARY:x\r\nEND:VEVENT\r\n",
+        );
         // a UTC time keeps its zone; the views show it in the zone of the system
-        assert_eq!((u[0].start, u[0].tzid.as_deref()), (dt("2026-12-24T12:00"), Some("UTC")));
-        assert_eq!(u[0].display_start(), crate::when::from_epoch(Utc.with_ymd_and_hms(2026, 12, 24, 12, 0, 0).unwrap().timestamp()));
+        assert_eq!(
+            (u[0].start, u[0].tzid.as_deref()),
+            (dt("2026-12-24T12:00"), Some("UTC"))
+        );
+        assert_eq!(
+            u[0].display_start(),
+            crate::when::from_epoch(
+                Utc.with_ymd_and_hms(2026, 12, 24, 12, 0, 0)
+                    .unwrap()
+                    .timestamp()
+            )
+        );
     }
     #[test]
     fn triggers() {
@@ -854,10 +1189,16 @@ mod tests {
     #[test]
     fn single_event_window() {
         let e = ev();
-        assert_eq!(occurrences(&e, dt("2026-11-25T00:00"), dt("2026-11-26T00:00")), vec![e.start]);
+        assert_eq!(
+            occurrences(&e, dt("2026-11-25T00:00"), dt("2026-11-26T00:00")),
+            vec![e.start]
+        );
         assert!(occurrences(&e, dt("2026-11-26T00:00"), dt("2026-11-27T00:00")).is_empty());
         // still running at 14:30
-        assert_eq!(occurrences(&e, dt("2026-11-25T14:30"), dt("2026-11-25T16:00")), vec![e.start]);
+        assert_eq!(
+            occurrences(&e, dt("2026-11-25T14:30"), dt("2026-11-25T16:00")),
+            vec![e.start]
+        );
     }
     #[test]
     fn weekly_series_with_skip_and_count() {
@@ -865,7 +1206,14 @@ mod tests {
         e.rule = Some(Rule::simple(Freq::Weekly, 1, Some(4), None));
         e.skip = vec![dt("2026-12-02T14:00")];
         let got = occurrences(&e, dt("2026-11-01T00:00"), dt("2027-01-01T00:00"));
-        assert_eq!(got, vec![dt("2026-11-25T14:00"), dt("2026-12-09T14:00"), dt("2026-12-16T14:00")]);
+        assert_eq!(
+            got,
+            vec![
+                dt("2026-11-25T14:00"),
+                dt("2026-12-09T14:00"),
+                dt("2026-12-16T14:00")
+            ]
+        );
     }
     #[test]
     fn daily_series_far_in_the_past_jumps() {
@@ -874,32 +1222,86 @@ mod tests {
         e.end = None;
         e.rule = Some(Rule::simple(Freq::Daily, 1, None, None));
         let got = occurrences(&e, dt("2026-11-25T00:00"), dt("2026-11-28T00:00"));
-        assert_eq!(got, vec![dt("2026-11-25T08:00"), dt("2026-11-26T08:00"), dt("2026-11-27T08:00")]);
+        assert_eq!(
+            got,
+            vec![
+                dt("2026-11-25T08:00"),
+                dt("2026-11-26T08:00"),
+                dt("2026-11-27T08:00")
+            ]
+        );
     }
     #[test]
     fn monthly_on_the_31st_skips_short_months_and_until_stops() {
         let mut e = ev();
         e.start = dt("2026-01-31T09:00");
         e.end = None;
-        e.rule = Some(Rule::simple(Freq::Monthly, 1, None, Some(dt("2026-05-31T09:00"))));
+        e.rule = Some(Rule::simple(
+            Freq::Monthly,
+            1,
+            None,
+            Some(dt("2026-05-31T09:00")),
+        ));
         let got = occurrences(&e, dt("2026-01-01T00:00"), dt("2027-01-01T00:00"));
-        assert_eq!(got, vec![dt("2026-01-31T09:00"), dt("2026-03-31T09:00"), dt("2026-05-31T09:00")]);
+        assert_eq!(
+            got,
+            vec![
+                dt("2026-01-31T09:00"),
+                dt("2026-03-31T09:00"),
+                dt("2026-05-31T09:00")
+            ]
+        );
     }
     #[test]
     fn guests_are_read_changed_and_keep_their_answer() {
-        let mut e = Event { uid: "g@x".into(), summary: "Lunch".into(), start: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap().and_hms_opt(12, 0, 0).unwrap(), extra: vec!["ATTENDEE;PARTSTAT=ACCEPTED;CN=Sam:mailto:sam@x.org".into(), "CATEGORIES:Work".into()], ..Event::default() };
-        assert_eq!(e.guests(), vec![Guest { email: "sam@x.org".into(), name: "Sam".into(), status: "accepted".into() }]);
-        e.set_guests(&[("sam@x.org".into(), "Sam".into()), ("ada@x.org".into(), "Ada, Countess".into())]);
+        let mut e = Event {
+            uid: "g@x".into(),
+            summary: "Lunch".into(),
+            start: NaiveDate::from_ymd_opt(2026, 12, 1)
+                .unwrap()
+                .and_hms_opt(12, 0, 0)
+                .unwrap(),
+            extra: vec![
+                "ATTENDEE;PARTSTAT=ACCEPTED;CN=Sam:mailto:sam@x.org".into(),
+                "CATEGORIES:Work".into(),
+            ],
+            ..Event::default()
+        };
+        assert_eq!(
+            e.guests(),
+            vec![Guest {
+                email: "sam@x.org".into(),
+                name: "Sam".into(),
+                status: "accepted".into()
+            }]
+        );
+        e.set_guests(&[
+            ("sam@x.org".into(), "Sam".into()),
+            ("ada@x.org".into(), "Ada, Countess".into()),
+        ]);
         let g = e.guests();
-        assert_eq!((g[0].status.as_str(), g[1].status.as_str()), ("accepted", "needs-action"), "Sam keeps the answer");
+        assert_eq!(
+            (g[0].status.as_str(), g[1].status.as_str()),
+            ("accepted", "needs-action"),
+            "Sam keeps the answer"
+        );
         assert_eq!(g[1].name, "Ada Countess");
         e.set_guests(&[("ada@x.org".into(), String::new())]);
         assert_eq!(e.guests().len(), 1);
-        assert!(e.extra.iter().any(|l| l == "CATEGORIES:Work"), "the other properties stay");
+        assert!(
+            e.extra.iter().any(|l| l == "CATEGORIES:Work"),
+            "the other properties stay"
+        );
         let back = parse_ics(&to_ics(&e)).remove(0);
         assert_eq!(back.guests(), e.guests());
-        assert_eq!(parse_guest("\"Ada L\" <ada@x.org>"), Some(("ada@x.org".into(), "Ada L".into())));
-        assert_eq!(parse_guest("ada@x.org"), Some(("ada@x.org".into(), String::new())));
+        assert_eq!(
+            parse_guest("\"Ada L\" <ada@x.org>"),
+            Some(("ada@x.org".into(), "Ada L".into()))
+        );
+        assert_eq!(
+            parse_guest("ada@x.org"),
+            Some(("ada@x.org".into(), String::new()))
+        );
         assert_eq!(parse_guest("Ada"), None);
     }
 
@@ -915,52 +1317,163 @@ mod tests {
     }
 
     fn series_of(rrule: &str, start: &str, from: &str, to: &str) -> Vec<String> {
-        let text = format!("BEGIN:VEVENT\r\nUID:s\r\nDTSTART:{start}\r\nSUMMARY:x\r\nRRULE:{rrule}\r\nEND:VEVENT\r\n");
+        let text = format!(
+            "BEGIN:VEVENT\r\nUID:s\r\nDTSTART:{start}\r\nSUMMARY:x\r\nRRULE:{rrule}\r\nEND:VEVENT\r\n"
+        );
         let e = parse_ics(&text).remove(0);
-        occurrences(&e, dt(from), dt(to)).iter().map(|d| d.format("%Y-%m-%d %H:%M").to_string()).collect()
+        occurrences(&e, dt(from), dt(to))
+            .iter()
+            .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
+            .collect()
     }
     #[test]
     fn weekly_on_two_days() {
         // RFC 5545 3.8.5.3: every Monday and Thursday, 10:00; 2026-11-23 is a Monday
-        let got = series_of("FREQ=WEEKLY;BYDAY=MO,TH;COUNT=5", "20261123T100000", "2026-11-01T00:00", "2027-01-01T00:00");
-        assert_eq!(got, ["2026-11-23 10:00", "2026-11-26 10:00", "2026-11-30 10:00", "2026-12-03 10:00", "2026-12-07 10:00"]);
+        let got = series_of(
+            "FREQ=WEEKLY;BYDAY=MO,TH;COUNT=5",
+            "20261123T100000",
+            "2026-11-01T00:00",
+            "2027-01-01T00:00",
+        );
+        assert_eq!(
+            got,
+            [
+                "2026-11-23 10:00",
+                "2026-11-26 10:00",
+                "2026-11-30 10:00",
+                "2026-12-03 10:00",
+                "2026-12-07 10:00"
+            ]
+        );
     }
     #[test]
     fn every_other_week_on_tuesday_and_sunday_depends_on_wkst() {
         // RFC 5545 3.3.10: DTSTART Tuesday 1997-08-05, FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU
-        let mo = series_of("FREQ=WEEKLY;INTERVAL=2;COUNT=4;WKST=MO;BYDAY=TU,SU", "19970805T090000", "1997-01-01T00:00", "1998-01-01T00:00");
-        assert_eq!(mo, ["1997-08-05 09:00", "1997-08-10 09:00", "1997-08-19 09:00", "1997-08-24 09:00"]);
-        let su = series_of("FREQ=WEEKLY;INTERVAL=2;COUNT=4;WKST=SU;BYDAY=TU,SU", "19970805T090000", "1997-01-01T00:00", "1998-01-01T00:00");
-        assert_eq!(su, ["1997-08-05 09:00", "1997-08-17 09:00", "1997-08-19 09:00", "1997-08-31 09:00"]);
+        let mo = series_of(
+            "FREQ=WEEKLY;INTERVAL=2;COUNT=4;WKST=MO;BYDAY=TU,SU",
+            "19970805T090000",
+            "1997-01-01T00:00",
+            "1998-01-01T00:00",
+        );
+        assert_eq!(
+            mo,
+            [
+                "1997-08-05 09:00",
+                "1997-08-10 09:00",
+                "1997-08-19 09:00",
+                "1997-08-24 09:00"
+            ]
+        );
+        let su = series_of(
+            "FREQ=WEEKLY;INTERVAL=2;COUNT=4;WKST=SU;BYDAY=TU,SU",
+            "19970805T090000",
+            "1997-01-01T00:00",
+            "1998-01-01T00:00",
+        );
+        assert_eq!(
+            su,
+            [
+                "1997-08-05 09:00",
+                "1997-08-17 09:00",
+                "1997-08-19 09:00",
+                "1997-08-31 09:00"
+            ]
+        );
     }
     #[test]
     fn second_tuesday_and_last_friday_of_the_month() {
-        let got = series_of("FREQ=MONTHLY;BYDAY=2TU;COUNT=3", "20261110T090000", "2026-01-01T00:00", "2027-12-31T00:00");
-        assert_eq!(got, ["2026-11-10 09:00", "2026-12-08 09:00", "2027-01-12 09:00"]);
-        let last = series_of("FREQ=MONTHLY;BYDAY=-1FR;COUNT=3", "20261127T090000", "2026-01-01T00:00", "2027-12-31T00:00");
-        assert_eq!(last, ["2026-11-27 09:00", "2026-12-25 09:00", "2027-01-29 09:00"]);
+        let got = series_of(
+            "FREQ=MONTHLY;BYDAY=2TU;COUNT=3",
+            "20261110T090000",
+            "2026-01-01T00:00",
+            "2027-12-31T00:00",
+        );
+        assert_eq!(
+            got,
+            ["2026-11-10 09:00", "2026-12-08 09:00", "2027-01-12 09:00"]
+        );
+        let last = series_of(
+            "FREQ=MONTHLY;BYDAY=-1FR;COUNT=3",
+            "20261127T090000",
+            "2026-01-01T00:00",
+            "2027-12-31T00:00",
+        );
+        assert_eq!(
+            last,
+            ["2026-11-27 09:00", "2026-12-25 09:00", "2027-01-29 09:00"]
+        );
     }
     #[test]
     fn last_day_of_the_month_and_last_weekday_by_setpos() {
-        let got = series_of("FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=3", "20261130T090000", "2026-01-01T00:00", "2027-12-31T00:00");
-        assert_eq!(got, ["2026-11-30 09:00", "2026-12-31 09:00", "2027-01-31 09:00"]);
+        let got = series_of(
+            "FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=3",
+            "20261130T090000",
+            "2026-01-01T00:00",
+            "2027-12-31T00:00",
+        );
+        assert_eq!(
+            got,
+            ["2026-11-30 09:00", "2026-12-31 09:00", "2027-01-31 09:00"]
+        );
         // the last working day of the month (RFC 5545 3.8.5.3)
-        let work = series_of("FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=3", "20261130T090000", "2026-01-01T00:00", "2027-12-31T00:00");
-        assert_eq!(work, ["2026-11-30 09:00", "2026-12-31 09:00", "2027-01-29 09:00"]);
+        let work = series_of(
+            "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=3",
+            "20261130T090000",
+            "2026-01-01T00:00",
+            "2027-12-31T00:00",
+        );
+        assert_eq!(
+            work,
+            ["2026-11-30 09:00", "2026-12-31 09:00", "2027-01-29 09:00"]
+        );
     }
     #[test]
     fn every_weekday_and_yearly_in_given_months() {
-        let got = series_of("FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=4", "20261127T090000", "2026-01-01T00:00", "2027-12-31T00:00");
-        assert_eq!(got, ["2026-11-27 09:00", "2026-11-30 09:00", "2026-12-01 09:00", "2026-12-02 09:00"]);
+        let got = series_of(
+            "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=4",
+            "20261127T090000",
+            "2026-01-01T00:00",
+            "2027-12-31T00:00",
+        );
+        assert_eq!(
+            got,
+            [
+                "2026-11-27 09:00",
+                "2026-11-30 09:00",
+                "2026-12-01 09:00",
+                "2026-12-02 09:00"
+            ]
+        );
         // every year in June and July (RFC 5545 3.8.5.3 example with BYMONTH)
-        let got = series_of("FREQ=YEARLY;BYMONTH=6,7;COUNT=4", "19970610T090000", "1997-01-01T00:00", "2000-01-01T00:00");
-        assert_eq!(got, ["1997-06-10 09:00", "1997-07-10 09:00", "1998-06-10 09:00", "1998-07-10 09:00"]);
+        let got = series_of(
+            "FREQ=YEARLY;BYMONTH=6,7;COUNT=4",
+            "19970610T090000",
+            "1997-01-01T00:00",
+            "2000-01-01T00:00",
+        );
+        assert_eq!(
+            got,
+            [
+                "1997-06-10 09:00",
+                "1997-07-10 09:00",
+                "1998-06-10 09:00",
+                "1998-07-10 09:00"
+            ]
+        );
     }
     #[test]
     fn a_rule_that_does_not_give_the_start_still_starts_there() {
         // DTSTART is a Tuesday, the rule says Mondays: the start is the first occurrence anyway
-        let got = series_of("FREQ=WEEKLY;BYDAY=MO;COUNT=3", "20261124T090000", "2026-11-01T00:00", "2027-01-01T00:00");
-        assert_eq!(got, ["2026-11-24 09:00", "2026-11-30 09:00", "2026-12-07 09:00"]);
+        let got = series_of(
+            "FREQ=WEEKLY;BYDAY=MO;COUNT=3",
+            "20261124T090000",
+            "2026-11-01T00:00",
+            "2027-01-01T00:00",
+        );
+        assert_eq!(
+            got,
+            ["2026-11-24 09:00", "2026-11-30 09:00", "2026-12-07 09:00"]
+        );
     }
     #[test]
     fn unknown_rule_parts_and_properties_are_written_back() {
@@ -968,17 +1481,28 @@ mod tests {
         let e = parse_ics(text).remove(0);
         assert!(e.rule.as_ref().unwrap().is_custom(e.start));
         let back = to_ics(&e);
-        assert!(back.contains("BYYEARDAY=100") && back.contains("ATTENDEE;CN=A:mailto:a@example.org") && back.contains("X-KEEP:1") && back.contains("CATEGORIES:Work"));
+        assert!(
+            back.contains("BYYEARDAY=100")
+                && back.contains("ATTENDEE;CN=A:mailto:a@example.org")
+                && back.contains("X-KEEP:1")
+                && back.contains("CATEGORIES:Work")
+        );
         assert_eq!(parse_ics(&back).remove(0).extra, e.extra);
     }
     #[test]
     fn rdate_and_whole_day_span_and_duration() {
         let e = parse_ics("BEGIN:VEVENT\r\nUID:r\r\nDTSTART:20261123T100000\r\nDURATION:PT90M\r\nSUMMARY:x\r\nRDATE:20261201T100000\r\nEND:VEVENT\r\n").remove(0);
         assert_eq!(e.end, Some(dt("2026-11-23T11:30")));
-        assert_eq!(occurrences(&e, dt("2026-11-01T00:00"), dt("2027-01-01T00:00")), vec![dt("2026-11-23T10:00"), dt("2026-12-01T10:00")]);
+        assert_eq!(
+            occurrences(&e, dt("2026-11-01T00:00"), dt("2027-01-01T00:00")),
+            vec![dt("2026-11-23T10:00"), dt("2026-12-01T10:00")]
+        );
         let w = parse_ics("BEGIN:VEVENT\r\nUID:w\r\nDTSTART;VALUE=DATE:20261224\r\nDTEND;VALUE=DATE:20261228\r\nSUMMARY:Holidays\r\nEND:VEVENT\r\n").remove(0);
         // 24th to 27th, the 28th is not part of it
-        assert_eq!(occurrences(&w, dt("2026-12-27T00:00"), dt("2026-12-28T00:00")).len(), 1);
+        assert_eq!(
+            occurrences(&w, dt("2026-12-27T00:00"), dt("2026-12-28T00:00")).len(),
+            1
+        );
         assert!(occurrences(&w, dt("2026-12-28T00:00"), dt("2026-12-29T00:00")).is_empty());
     }
     #[test]
@@ -994,9 +1518,23 @@ mod tests {
         let text = "BEGIN:VEVENT\r\nUID:m\r\nDTSTART:20261123T100000\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nSUMMARY:Class\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:m\r\nRECURRENCE-ID:20261130T100000\r\nDTSTART:20261130T140000\r\nSUMMARY:Class (moved)\r\nEND:VEVENT\r\n";
         let all = parse_ics(text);
         assert_eq!(all.len(), 2);
-        let mut seen: Vec<(String, String)> = all.iter().flat_map(|e| occurrences(e, dt("2026-11-01T00:00"), dt("2027-01-01T00:00")).into_iter().map(move |o| (e.summary.clone(), o.format("%m-%d %H:%M").to_string()))).collect();
+        let mut seen: Vec<(String, String)> = all
+            .iter()
+            .flat_map(|e| {
+                occurrences(e, dt("2026-11-01T00:00"), dt("2027-01-01T00:00"))
+                    .into_iter()
+                    .map(move |o| (e.summary.clone(), o.format("%m-%d %H:%M").to_string()))
+            })
+            .collect();
         seen.sort_by(|a, b| a.1.cmp(&b.1));
-        assert_eq!(seen, [("Class".into(), "11-23 10:00".into()), ("Class (moved)".into(), "11-30 14:00".into()), ("Class".into(), "12-07 10:00".into())]);
+        assert_eq!(
+            seen,
+            [
+                ("Class".into(), "11-23 10:00".into()),
+                ("Class (moved)".into(), "11-30 14:00".into()),
+                ("Class".into(), "12-07 10:00".into())
+            ]
+        );
     }
     #[test]
     fn a_zoned_series_keeps_its_hour_across_daylight_saving() {
@@ -1008,9 +1546,19 @@ mod tests {
         let e = parse_ics(text).remove(0);
         assert_eq!(e.tzid.as_deref(), Some("Europe/Paris"));
         assert_eq!(e.start, dt("2026-10-24T09:00"));
-        let epochs: Vec<i64> = occurrences(&e, dt("2026-10-20T00:00"), dt("2026-10-30T00:00")).iter().map(|d| crate::when::to_epoch(*d)).collect();
+        let epochs: Vec<i64> = occurrences(&e, dt("2026-10-20T00:00"), dt("2026-10-30T00:00"))
+            .iter()
+            .map(|d| crate::when::to_epoch(*d))
+            .collect();
         let utc = |s: &str| Utc.from_utc_datetime(&dt(s)).timestamp();
-        assert_eq!(epochs, vec![utc("2026-10-24T07:00"), utc("2026-10-25T08:00"), utc("2026-10-26T08:00")]);
+        assert_eq!(
+            epochs,
+            vec![
+                utc("2026-10-24T07:00"),
+                utc("2026-10-25T08:00"),
+                utc("2026-10-26T08:00")
+            ]
+        );
         assert!(to_ics(&e).contains("DTSTART;TZID=Europe/Paris:20261024T090000"));
     }
 }
@@ -1021,11 +1569,27 @@ mod marks {
 
     #[test]
     fn done_and_attachments_are_kept_in_the_file_and_other_status_is_replaced() {
-        let mut e = Event { uid: "d@x".into(), summary: "Pay".into(), start: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap().and_hms_opt(0, 0, 0).unwrap(), all_day: true, extra: vec!["STATUS:CONFIRMED".into(), "ATTACH:https://example.org/a.pdf".into()], ..Event::default() };
+        let mut e = Event {
+            uid: "d@x".into(),
+            summary: "Pay".into(),
+            start: NaiveDate::from_ymd_opt(2026, 12, 1)
+                .unwrap()
+                .and_hms_opt(0, 0, 0)
+                .unwrap(),
+            all_day: true,
+            extra: vec![
+                "STATUS:CONFIRMED".into(),
+                "ATTACH:https://example.org/a.pdf".into(),
+            ],
+            ..Event::default()
+        };
         assert!(!e.done());
         e.set_done(true);
         assert!(e.done() && !e.extra.iter().any(|l| l == "STATUS:CONFIRMED"));
-        e.set_attachments(&["/home/me/My files/b é.pdf".into(), "relative/ignored.pdf".into()]);
+        e.set_attachments(&[
+            "/home/me/My files/b é.pdf".into(),
+            "relative/ignored.pdf".into(),
+        ]);
         assert_eq!(e.attachments(), ["/home/me/My files/b é.pdf"]);
         // a link stays, the file goes through the file text
         let back = parse_ics(&to_ics(&e)).remove(0);
@@ -1033,7 +1597,11 @@ mod marks {
         assert_eq!(back.attachments(), ["/home/me/My files/b é.pdf"]);
         e.set_done(false);
         e.set_attachments(&[]);
-        assert!(!e.done() && e.attachments().is_empty() && e.extra.iter().any(|l| l.contains("example.org")));
+        assert!(
+            !e.done()
+                && e.attachments().is_empty()
+                && e.extra.iter().any(|l| l.contains("example.org"))
+        );
     }
 }
 
@@ -1050,7 +1618,10 @@ mod fixtures {
     }
     /// Wall times in the zone of the event of the occurrences in a window given as wall times of that zone
     fn when(e: &Event, from: &str, to: &str) -> Vec<String> {
-        occurrences(e, e.display(dt(from)), e.display(dt(to))).iter().map(|d| e.from_display(*d).format("%m-%d %H:%M").to_string()).collect()
+        occurrences(e, e.display(dt(from)), e.display(dt(to)))
+            .iter()
+            .map(|d| e.from_display(*d).format("%m-%d %H:%M").to_string())
+            .collect()
     }
 
     /// Real calendars (anonymised, written the way each application writes them) are read, written and read again without loss
@@ -1083,13 +1654,30 @@ mod fixtures {
         let series = all.iter().find(|e| e.summary == "Team sync").unwrap();
         assert_eq!(series.tzid.as_deref(), Some("Europe/Paris"));
         assert_eq!(series.alarms, vec![1800]);
-        assert!(series.extra.iter().any(|l| l.starts_with("ATTENDEE;") && l.contains("alex@example.org")));
+        assert!(
+            series
+                .extra
+                .iter()
+                .any(|l| l.starts_with("ATTENDEE;") && l.contains("alex@example.org"))
+        );
         // Mondays and Thursdays at 18:00, except the Monday that was moved
-        assert_eq!(when(series, "2026-11-22T00:00", "2026-12-08T00:00"), ["11-23 18:00", "11-26 18:00", "12-03 18:00", "12-07 18:00"]);
-        let moved = all.iter().find(|e| e.summary == "Team sync (later)").unwrap();
-        assert_eq!(when(moved, "2026-11-22T00:00", "2026-12-08T00:00"), ["11-30 20:00"]);
+        assert_eq!(
+            when(series, "2026-11-22T00:00", "2026-12-08T00:00"),
+            ["11-23 18:00", "11-26 18:00", "12-03 18:00", "12-07 18:00"]
+        );
+        let moved = all
+            .iter()
+            .find(|e| e.summary == "Team sync (later)")
+            .unwrap();
+        assert_eq!(
+            when(moved, "2026-11-22T00:00", "2026-12-08T00:00"),
+            ["11-30 20:00"]
+        );
         let holidays = all.iter().find(|e| e.summary == "Holidays").unwrap();
-        assert_eq!((holidays.all_day, holidays.end), (true, Some(dt("2026-12-28T00:00"))));
+        assert_eq!(
+            (holidays.all_day, holidays.end),
+            (true, Some(dt("2026-12-28T00:00")))
+        );
     }
 
     #[test]
@@ -1101,9 +1689,15 @@ mod fixtures {
         let mut alarms = call.alarms.clone();
         alarms.sort_unstable();
         assert_eq!(alarms, vec![-3300, 7200]);
-        assert_eq!(when(call, "2026-12-01T00:00", "2027-03-01T00:00"), ["12-03 14:00", "01-07 14:00", "02-04 14:00"]);
+        assert_eq!(
+            when(call, "2026-12-01T00:00", "2027-03-01T00:00"),
+            ["12-03 14:00", "01-07 14:00", "02-04 14:00"]
+        );
         let year = all.iter().find(|e| e.summary == "New Year").unwrap();
-        assert_eq!(when(year, "2027-01-01T00:00", "2029-01-01T00:00"), ["01-01 00:00", "01-01 00:00"]);
+        assert_eq!(
+            when(year, "2027-01-01T00:00", "2029-01-01T00:00"),
+            ["01-01 00:00", "01-01 00:00"]
+        );
     }
 
     #[test]
@@ -1112,7 +1706,10 @@ mod fixtures {
         let e = &all[0];
         assert_eq!(e.tzid.as_deref(), Some("UTC"));
         // COUNT=3 wins over the later UNTIL; the second day is deleted
-        assert_eq!(when(e, "2026-11-30T00:00", "2027-01-05T00:00"), ["12-01 08:30", "12-03 08:30"]);
+        assert_eq!(
+            when(e, "2026-11-30T00:00", "2027-01-05T00:00"),
+            ["12-01 08:30", "12-03 08:30"]
+        );
     }
 
     #[test]
@@ -1120,10 +1717,19 @@ mod fixtures {
         let e = &read("thunderbird")[0];
         assert!(e.tzid.is_none());
         assert_eq!(e.rdate, vec![dt("2026-12-16T19:00")]);
-        for kept in ["CATEGORIES:School,Family", "ORGANIZER;CN=Sam:mailto:sam@example.org", "URL:https://school.example.org/evening", "CLASS:PUBLIC"] {
+        for kept in [
+            "CATEGORIES:School,Family",
+            "ORGANIZER;CN=Sam:mailto:sam@example.org",
+            "URL:https://school.example.org/evening",
+            "CLASS:PUBLIC",
+        ] {
             assert!(e.extra.iter().any(|l| l == kept), "lost {kept}");
         }
-        assert!(e.extra.iter().any(|l| l.starts_with("ATTENDEE;") && l.contains("long@example.org")));
+        assert!(
+            e.extra
+                .iter()
+                .any(|l| l.starts_with("ATTENDEE;") && l.contains("long@example.org"))
+        );
         // 15 minutes before, repeated once 5 minutes later
         let mut a = e.alarms.clone();
         a.sort_unstable();

@@ -1,7 +1,7 @@
 // Theme and window settings of the window. The theme is read by the kit (fili_ui::theme): ~/.config/filigrane/fili-cal.toml over the
 // shared theme.toml over the theme in use ([theme] base) over the reference.
-pub use fili_ui::theme::json_str;
 use fili_ui::theme as kit;
+pub use fili_ui::theme::json_str;
 use std::env;
 use std::path::PathBuf;
 
@@ -44,17 +44,38 @@ mod tests {
     fn window_parts_follow_flag_then_app_then_global() {
         let none: Vec<String> = Vec::new();
         assert!(window_layers("header", "", "", &none), "shown by default");
-        assert!(!window_layers("header", "[window]\nheader = false\n", "", &none), "shared file");
         assert!(
-            window_layers("header", "[window]\nheader = false\n", "[window]\nheader = true\n", &none),
+            !window_layers("header", "[window]\nheader = false\n", "", &none),
+            "shared file"
+        );
+        assert!(
+            window_layers(
+                "header",
+                "[window]\nheader = false\n",
+                "[window]\nheader = true\n",
+                &none
+            ),
             "the app wins over the shared file"
         );
-        assert!(!window_layers("footer", "", "[window]\nfooter = false\n", &none));
+        assert!(!window_layers(
+            "footer",
+            "",
+            "[window]\nfooter = false\n",
+            &none
+        ));
         let off = vec!["--no-header".to_string()];
-        assert!(!window_layers("header", "", "[window]\nheader = true\n", &off), "the flag wins over both");
+        assert!(
+            !window_layers("header", "", "[window]\nheader = true\n", &off),
+            "the flag wins over both"
+        );
         let on = vec!["--no-header".to_string(), "--header".to_string()];
-        assert!(window_layers("header", "[window]\nheader = false\n", "", &on), "the last flag counts");
-        assert!(window_layers("header", "[window]\nheader = maybe\n", "", &none), "an invalid value is ignored");
+        assert!(
+            window_layers("header", "[window]\nheader = false\n", "", &on),
+            "the last flag counts"
+        );
+        assert!(
+            window_layers("header", "[window]\nheader = maybe\n", "", &none),
+            "an invalid value is ignored"
+        );
     }
-
 }

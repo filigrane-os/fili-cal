@@ -17,8 +17,26 @@ pub fn suggest(prefix: &str, limit: usize) -> Value {
     if prefix.chars().count() < 2 || prefix.starts_with('-') {
         return json!([]);
     }
-    let Ok(mut child) = Command::new("fili-contact").args(["suggest", prefix, "--kind", "email", "--limit", &limit.to_string(), "--json"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return json!([]) };
-    let Some(mut out) = child.stdout.take() else { return json!([]) };
+    let Ok(mut child) = Command::new("fili-contact")
+        .args([
+            "suggest",
+            prefix,
+            "--kind",
+            "email",
+            "--limit",
+            &limit.to_string(),
+            "--json",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return json!([]);
+    };
+    let Some(mut out) = child.stdout.take() else {
+        return json!([]);
+    };
     let reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
         let _ = (&mut out).take(1024 * 1024).read_to_end(&mut bytes);
@@ -47,7 +65,10 @@ fn people_of(list: &Value) -> Value {
             .flatten()
             .filter_map(|p| {
                 let email = p["email"].as_str().filter(|e| e.contains('@'))?;
-                let name = p["name"].as_str().filter(|n| !n.contains('@')).unwrap_or("");
+                let name = p["name"]
+                    .as_str()
+                    .filter(|n| !n.contains('@'))
+                    .unwrap_or("");
                 Some(json!({"name": name, "email": email}))
             })
             .collect(),
@@ -61,7 +82,10 @@ mod tests {
     #[test]
     fn the_answer_of_the_address_book_becomes_name_and_address() {
         let list = json!([{"uid": "u", "name": "Ada", "email": "ada@x.org"}, {"name": "ada@y.org", "email": "ada@y.org"}, {"name": "No address"}]);
-        assert_eq!(people_of(&list), json!([{"name": "Ada", "email": "ada@x.org"}, {"name": "", "email": "ada@y.org"}]));
+        assert_eq!(
+            people_of(&list),
+            json!([{"name": "Ada", "email": "ada@x.org"}, {"name": "", "email": "ada@y.org"}])
+        );
         assert_eq!(suggest("a", 5), json!([]), "one letter is too little");
         assert_eq!(suggest("--json", 5), json!([]));
     }

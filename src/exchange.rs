@@ -10,12 +10,24 @@ use crate::{calendars, cli, ics, subscribe};
 /// The text of a source: a path, a `file://` URL, or an `https://` / `webcal://` link (fetched once, not subscribed)
 pub fn read_source(source: &str) -> Result<String, String> {
     let s = source.trim();
-    if s.starts_with("webcal://") || s.starts_with("webcals://") || s.starts_with("https://") || s.starts_with("http://") {
-        let url = s.replacen("webcals://", "https://", 1).replacen("webcal://", "https://", 1);
+    if s.starts_with("webcal://")
+        || s.starts_with("webcals://")
+        || s.starts_with("https://")
+        || s.starts_with("http://")
+    {
+        let url = s
+            .replacen("webcals://", "https://", 1)
+            .replacen("webcal://", "https://", 1);
         return subscribe::download(&url);
     }
-    let path = s.strip_prefix("file://").map_or_else(|| s.to_string(), percent_decode);
-    let path = if let Some(rest) = path.strip_prefix("~/") { format!("{}/{rest}", cli::home()) } else { path };
+    let path = s
+        .strip_prefix("file://")
+        .map_or_else(|| s.to_string(), percent_decode);
+    let path = if let Some(rest) = path.strip_prefix("~/") {
+        format!("{}/{rest}", cli::home())
+    } else {
+        path
+    };
     fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))
 }
 
@@ -44,9 +56,17 @@ pub fn preview(source: &str) -> Value {
 
 /// Adds the events of a file to a calendar (an event with the same UID in that calendar is replaced). (added, replaced)
 pub fn import(source: &str, calendar: &str) -> Result<(usize, usize), String> {
-    let cal = if calendar.is_empty() { calendars::find(calendars::DEFAULT) } else { calendars::find(calendar) }.ok_or_else(|| format!("no calendar named {calendar}"))?;
+    let cal = if calendar.is_empty() {
+        calendars::find(calendars::DEFAULT)
+    } else {
+        calendars::find(calendar)
+    }
+    .ok_or_else(|| format!("no calendar named {calendar}"))?;
     if cal.url.is_some() {
-        return Err(crate::i18n::trf("%1 is a subscription: its events cannot be changed", &[&cal.name]));
+        return Err(crate::i18n::trf(
+            "%1 is a subscription: its events cannot be changed",
+            &[&cal.name],
+        ));
     }
     let events = ics::parse_ics(&read_source(source)?);
     if events.is_empty() {
@@ -60,7 +80,13 @@ pub fn import(source: &str, calendar: &str) -> Result<(usize, usize), String> {
         } else {
             added += 1;
         }
-        cli::save(&id, &ics::Event { calendar: cal.slug.clone(), ..e })?;
+        cli::save(
+            &id,
+            &ics::Event {
+                calendar: cal.slug.clone(),
+                ..e
+            },
+        )?;
     }
     crate::undo::commit(&format!("import {added} events"));
     let _ = cli::tick();
@@ -70,12 +96,23 @@ pub fn import(source: &str, calendar: &str) -> Result<(usize, usize), String> {
 /// One iCalendar text with the events of a calendar (None: every calendar, subscriptions included)
 pub fn export(calendar: Option<&str>) -> Result<String, String> {
     let slug = match calendar.filter(|c| !c.is_empty() && *c != "all") {
-        Some(c) => Some(calendars::find(c).ok_or_else(|| format!("no calendar named {c}"))?.slug),
+        Some(c) => Some(
+            calendars::find(c)
+                .ok_or_else(|| format!("no calendar named {c}"))?
+                .slug,
+        ),
         None => None,
     };
-    let mut out = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Filigrane//fili-cal//EN\r\n");
+    let mut out =
+        String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Filigrane//fili-cal//EN\r\n");
     for (_, e) in cli::load_all() {
-        if slug.as_deref().is_some_and(|s| (if e.calendar.is_empty() { calendars::DEFAULT } else { &e.calendar }) != s) {
+        if slug.as_deref().is_some_and(|s| {
+            (if e.calendar.is_empty() {
+                calendars::DEFAULT
+            } else {
+                &e.calendar
+            }) != s
+        }) {
             continue;
         }
         let t = ics::to_ics(&e);
@@ -94,7 +131,11 @@ pub fn export_to(calendar: Option<&str>, path: &str) -> Result<String, String> {
 
 pub fn export_to_text(text: &str, path: &str) -> Result<String, String> {
     let p = path.trim();
-    let mut p = if let Some(rest) = p.strip_prefix("~/") { format!("{}/{rest}", cli::home()) } else { p.to_string() };
+    let mut p = if let Some(rest) = p.strip_prefix("~/") {
+        format!("{}/{rest}", cli::home())
+    } else {
+        p.to_string()
+    };
     if std::path::Path::new(&p).is_dir() {
         p = format!("{}/agenda.ics", p.trim_end_matches('/'));
     }
@@ -111,7 +152,9 @@ mod tests {
 
     #[test]
     fn a_file_is_previewed_imported_replaced_and_exported() {
-        let _turn = cli::STORE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _turn = cli::STORE_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let tmp = std::env::temp_dir().join(format!("fili-cal-exchange-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         // SAFETY: the tests that set the store take turns (STORE_LOCK)
@@ -124,10 +167,23 @@ mod tests {
         fs::write(&file, "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:inv@x\r\nDTSTART:20261210T150000\r\nSUMMARY:Lunch\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n").unwrap();
         let src = file.display().to_string();
         let v = preview(&format!("file://{}", src.replace(' ', "%20")));
-        assert_eq!((v["ok"].as_bool(), v["count"].as_u64(), v["events"][0]["title"].as_str()), (Some(true), Some(1), Some("Lunch")));
-        assert_eq!(preview(&tmp.join("nope.ics").display().to_string())["ok"].as_bool(), Some(false));
+        assert_eq!(
+            (
+                v["ok"].as_bool(),
+                v["count"].as_u64(),
+                v["events"][0]["title"].as_str()
+            ),
+            (Some(true), Some(1), Some("Lunch"))
+        );
+        assert_eq!(
+            preview(&tmp.join("nope.ics").display().to_string())["ok"].as_bool(),
+            Some(false)
+        );
         fs::write(tmp.join("page.html"), "<html></html>").unwrap();
-        assert_eq!(preview(&tmp.join("page.html").display().to_string())["ok"].as_bool(), Some(false));
+        assert_eq!(
+            preview(&tmp.join("page.html").display().to_string())["ok"].as_bool(),
+            Some(false)
+        );
         let work = calendars::create("Work", "").unwrap();
         assert_eq!(import(&src, "work").unwrap(), (1, 0));
         // the import is one step: undone, the event is gone; done again, it is back
@@ -137,13 +193,20 @@ mod tests {
         assert_eq!(import(&src, "work").unwrap(), (0, 1));
         assert_eq!(cli::load_all().len(), 1);
         let text = export(Some("work")).unwrap();
-        assert!(text.contains("SUMMARY:Lunch") && text.starts_with("BEGIN:VCALENDAR") && text.ends_with("END:VCALENDAR\r\n"));
+        assert!(
+            text.contains("SUMMARY:Lunch")
+                && text.starts_with("BEGIN:VCALENDAR")
+                && text.ends_with("END:VCALENDAR\r\n")
+        );
         assert!(!export(Some("personal")).unwrap().contains("Lunch"));
         // a subscription takes nothing
         let sub = calendars::subscribe("Feed", "https://example.org/f.ics", "", None).unwrap();
         assert!(import(&src, &sub.slug).is_err());
         let _ = work;
-        assert_eq!(export_to(Some("work"), &tmp.display().to_string()).unwrap(), format!("{}/agenda.ics", tmp.display()));
+        assert_eq!(
+            export_to(Some("work"), &tmp.display().to_string()).unwrap(),
+            format!("{}/agenda.ics", tmp.display())
+        );
         let _ = fs::remove_dir_all(&tmp);
     }
 }

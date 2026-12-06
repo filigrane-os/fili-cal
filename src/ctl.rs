@@ -23,13 +23,19 @@ struct Replies {
 
 fn replies() -> &'static Replies {
     static R: OnceLock<Replies> = OnceLock::new();
-    R.get_or_init(|| Replies { answers: Mutex::new(HashMap::new()), wake: Condvar::new() })
+    R.get_or_init(|| Replies {
+        answers: Mutex::new(HashMap::new()),
+        wake: Condvar::new(),
+    })
 }
 
 /// The window answers the command `id` (called from QML, `Fili.reply`).
 pub fn reply(id: i32, answer: &str) {
     let r = replies();
-    r.answers.lock().unwrap_or_else(|e| e.into_inner()).insert(id, answer.to_string());
+    r.answers
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(id, answer.to_string());
     r.wake.notify_all();
 }
 
@@ -38,7 +44,9 @@ pub fn reply(id: i32, answer: &str) {
 pub fn serve(on: impl Fn(i32, String, String) + Send + 'static) {
     let path = socket_path(std::process::id());
     let _ = std::fs::remove_file(&path);
-    let Ok(listener) = UnixListener::bind(&path) else { return };
+    let Ok(listener) = UnixListener::bind(&path) else {
+        return;
+    };
     std::thread::spawn(move || {
         let mut next = 0;
         for stream in listener.incoming().flatten() {
@@ -50,7 +58,10 @@ pub fn serve(on: impl Fn(i32, String, String) + Send + 'static) {
             if BufReader::new(stream).read_line(&mut line).is_err() {
                 continue;
             }
-            let (verb, arg) = line.trim_end().split_once(' ').unwrap_or((line.trim_end(), ""));
+            let (verb, arg) = line
+                .trim_end()
+                .split_once(' ')
+                .unwrap_or((line.trim_end(), ""));
             next += 1;
             on(next, verb.to_string(), arg.to_string());
             let r = replies();
@@ -64,7 +75,11 @@ pub fn serve(on: impl Fn(i32, String, String) + Send + 'static) {
                 if left.is_zero() {
                     break "{\"ok\":false,\"error\":\"no answer from the window\"}".to_string();
                 }
-                answers = r.wake.wait_timeout(answers, left).unwrap_or_else(|e| e.into_inner()).0;
+                answers = r
+                    .wake
+                    .wait_timeout(answers, left)
+                    .unwrap_or_else(|e| e.into_inner())
+                    .0;
             };
             let _ = writeln!(writer, "{answer}");
         }
@@ -73,10 +88,19 @@ pub fn serve(on: impl Fn(i32, String, String) + Send + 'static) {
 
 /// The pids of the open windows (their sockets answer), stale sockets are removed.
 pub fn windows() -> Vec<u32> {
-    let Ok(read) = std::fs::read_dir(runtime_dir()) else { return Vec::new() };
+    let Ok(read) = std::fs::read_dir(runtime_dir()) else {
+        return Vec::new();
+    };
     let mut pids: Vec<u32> = read
         .filter_map(|e| e.ok())
-        .filter_map(|e| e.file_name().to_string_lossy().strip_prefix("fili-cal.")?.strip_suffix(".sock")?.parse().ok())
+        .filter_map(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .strip_prefix("fili-cal.")?
+                .strip_suffix(".sock")?
+                .parse()
+                .ok()
+        })
         .filter(|pid| {
             let alive = UnixStream::connect(socket_path(*pid)).is_ok();
             if !alive {
@@ -107,10 +131,15 @@ pub fn client(args: &[String]) -> Result<String, String> {
         Some(p) => p,
         None => *windows().first().ok_or("no Agenda window is open")?,
     };
-    let mut stream = UnixStream::connect(socket_path(pid)).map_err(|e| format!("window {pid}: {e}"))?;
-    stream.set_read_timeout(Some(Duration::from_secs(5))).map_err(|e| e.to_string())?;
+    let mut stream =
+        UnixStream::connect(socket_path(pid)).map_err(|e| format!("window {pid}: {e}"))?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .map_err(|e| e.to_string())?;
     writeln!(stream, "{}", args.join(" ")).map_err(|e| e.to_string())?;
     let mut answer = String::new();
-    BufReader::new(stream).read_line(&mut answer).map_err(|e| e.to_string())?;
+    BufReader::new(stream)
+        .read_line(&mut answer)
+        .map_err(|e| e.to_string())?;
     Ok(answer.trim_end().to_string())
 }
