@@ -10,7 +10,9 @@ fn start_tag(xml: &str, at: usize) -> Option<(&str, &str, usize, bool)> {
     }
     let end = rest.find('>')?;
     let tag = &rest[..end];
-    let name_end = tag.find(|c: char| c.is_whitespace() || c == '/').unwrap_or(tag.len());
+    let name_end = tag
+        .find(|c: char| c.is_whitespace() || c == '/')
+        .unwrap_or(tag.len());
     let name = &tag[..name_end];
     let local = name.rsplit(':').next().unwrap_or(name);
     Some((local, name, at + 1 + end + 1, tag.ends_with('/')))
@@ -125,12 +127,20 @@ pub fn text(inner: &str) -> String {
 }
 
 fn unescape(s: &str) -> String {
-    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&#13;", "\r").replace("&amp;", "&")
+    s.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&#13;", "\r")
+        .replace("&amp;", "&")
 }
 
 /// Escapes text for an element or an attribute
 pub fn escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 #[cfg(test)]

@@ -8,13 +8,19 @@ use serde_json::{Value, json};
 use crate::i18n;
 
 fn path() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("fili/context").join(format!("{}.json", std::process::id())))
+    Some(
+        PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?)
+            .join("fili/context")
+            .join(format!("{}.json", std::process::id())),
+    )
 }
 
 /// `state` holds what the window knows: view, from, to, day, events (the ones shown: id, title, start, end, place, calendar),
 /// selected (the event being edited, or null)
 pub fn publish(state: &str) {
-    let (Some(p), Ok(Value::Object(mut s))) = (path(), serde_json::from_str::<Value>(state)) else { return };
+    let (Some(p), Ok(Value::Object(mut s))) = (path(), serde_json::from_str::<Value>(state)) else {
+        return;
+    };
     s.insert("app".into(), json!("Agenda"));
     s.insert("pid".into(), json!(std::process::id()));
     s.insert(

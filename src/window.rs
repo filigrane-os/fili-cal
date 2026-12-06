@@ -32,7 +32,10 @@ pub const ACTIONS: &[&str] = &[
 ];
 
 fn program_exists(name: &str) -> bool {
-    std::env::var("PATH").unwrap_or_default().split(':').any(|d| std::path::Path::new(d).join(name).is_file())
+    std::env::var("PATH")
+        .unwrap_or_default()
+        .split(':')
+        .any(|d| std::path::Path::new(d).join(name).is_file())
 }
 
 // Whether the session runs niri (its socket is announced in the environment) and the `niri` program is there
@@ -57,7 +60,12 @@ pub fn run(name: &str) -> bool {
 // First numbers of the array that follows `"key":[` in niri's JSON (compact), for example `"window_size":[1431,567]`
 fn numbers(json: &str, key: &str, count: usize) -> Option<Vec<f64>> {
     let at = json.find(&format!("\"{key}\":["))? + key.len() + 4;
-    let list: Vec<f64> = json[at..].split(']').next()?.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+    let list: Vec<f64> = json[at..]
+        .split(']')
+        .next()?
+        .split(',')
+        .filter_map(|n| n.trim().parse().ok())
+        .collect();
     (list.len() >= count).then_some(list)
 }
 
@@ -93,9 +101,21 @@ pub fn state() -> String {
 // Whether the focused window shares its column with other tiled windows: the "join" actions then take it out of the
 // column instead of merging it into the neighbour, and the column actions (tabs, move up/down) have something to act on
 fn stacked(window: &str, windows: &str) -> bool {
-    let key = |w: &str| Some((number(w, "workspace_id")?, numbers(w, "pos_in_scrolling_layout", 2)?[0]));
-    let Some(mine) = key(window) else { return false };
-    windows.split("{\"id\":").skip(1).filter(|w| !w.contains("\"is_floating\":true") && key(w) == Some(mine)).count() > 1
+    let key = |w: &str| {
+        Some((
+            number(w, "workspace_id")?,
+            numbers(w, "pos_in_scrolling_layout", 2)?[0],
+        ))
+    };
+    let Some(mine) = key(window) else {
+        return false;
+    };
+    windows
+        .split("{\"id\":")
+        .skip(1)
+        .filter(|w| !w.contains("\"is_floating\":true") && key(w) == Some(mine))
+        .count()
+        > 1
 }
 
 fn state_of(window: &str, output: &str) -> Vec<&'static str> {
@@ -106,9 +126,11 @@ fn state_of(window: &str, output: &str) -> Vec<&'static str> {
     }
     // The size that counts is the logical one (the "modes" of the output also have a width and a height)
     let logical = output.find("\"logical\"").map_or("", |i| &output[i..]);
-    let (Some(size), Some(out_w), Some(out_h)) =
-        (numbers(window, "window_size", 2), number(logical, "width"), number(logical, "height"))
-    else {
+    let (Some(size), Some(out_w), Some(out_h)) = (
+        numbers(window, "window_size", 2),
+        number(logical, "width"),
+        number(logical, "height"),
+    ) else {
         return on;
     };
     if !floating {
@@ -128,10 +150,17 @@ pub fn focus_pid(pid: u32) -> bool {
     if !available() {
         return false;
     }
-    let Ok(out) = Command::new("niri").args(["msg", "windows"]).stdin(Stdio::null()).stderr(Stdio::null()).output() else {
+    let Ok(out) = Command::new("niri")
+        .args(["msg", "windows"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
         return false;
     };
-    let Some(id) = window_of_pid(&String::from_utf8_lossy(&out.stdout), pid) else { return false };
+    let Some(id) = window_of_pid(&String::from_utf8_lossy(&out.stdout), pid) else {
+        return false;
+    };
     Command::new("niri")
         .args(["msg", "action", "focus-window", "--id", &id.to_string()])
         .stdin(Stdio::null())
@@ -147,7 +176,10 @@ fn window_of_pid(text: &str, pid: u32) -> Option<u64> {
     for line in text.lines().map(str::trim) {
         if let Some(rest) = line.strip_prefix("Window ID ") {
             id = rest.split(':').next().and_then(|n| n.trim().parse().ok());
-        } else if line.strip_prefix("PID: ").is_some_and(|p| p.trim().parse() == Ok(pid)) {
+        } else if line
+            .strip_prefix("PID: ")
+            .is_some_and(|p| p.trim().parse() == Ok(pid))
+        {
             return id;
         }
     }
@@ -160,8 +192,7 @@ mod tests {
 
     #[test]
     fn finds_the_window_of_a_process() {
-        let text =
-            "Window ID 7: (focused)\n  Title: \"a\"\n  App ID: \"x\"\n  PID: 11\n\nWindow ID 9:\n  Title: \"b\"\n  PID: 22\n";
+        let text = "Window ID 7: (focused)\n  Title: \"a\"\n  App ID: \"x\"\n  PID: 11\n\nWindow ID 9:\n  Title: \"b\"\n  PID: 22\n";
         assert_eq!(window_of_pid(text, 22), Some(9));
         assert_eq!(window_of_pid(text, 11), Some(7));
         assert_eq!(window_of_pid(text, 33), None);
@@ -173,8 +204,18 @@ mod tests {
         let tiled = r#"{"id":1,"is_floating":false,"layout":{"window_size":[1431,567],"tile_size":[1430.8,566.8]}}"#;
         let full = r#"{"id":1,"is_floating":false,"layout":{"window_size":[1462,914]}}"#;
         let small = r#"{"id":1,"is_floating":true,"layout":{"window_size":[700,500]}}"#;
-        assert_eq!(state_of(tiled, out), vec!["maximize-column", "expand-column-to-available-width"]);
-        assert_eq!(state_of(full, out), vec!["maximize-column", "expand-column-to-available-width", "maximize-window-to-edges"]);
+        assert_eq!(
+            state_of(tiled, out),
+            vec!["maximize-column", "expand-column-to-available-width"]
+        );
+        assert_eq!(
+            state_of(full, out),
+            vec![
+                "maximize-column",
+                "expand-column-to-available-width",
+                "maximize-window-to-edges"
+            ]
+        );
         assert_eq!(state_of(small, out), vec!["toggle-window-floating"]);
         assert!(state_of("", "").is_empty());
     }
@@ -200,8 +241,15 @@ mod tests {
     #[test]
     fn the_panel_and_the_list_agree() {
         // The panel is the kit's: next to the token file the build script hands over (DEP_FILI_UI_THEME_QML)
-        let qml = std::fs::read_to_string(std::path::Path::new(env!("FILI_UI_THEME_QML")).with_file_name("FiliWindowPanel.qml")).unwrap();
-        let used: Vec<&str> = qml.split("action: \"").skip(1).filter_map(|t| t.split('"').next()).collect();
+        let qml = std::fs::read_to_string(
+            std::path::Path::new(env!("FILI_UI_THEME_QML")).with_file_name("FiliWindowPanel.qml"),
+        )
+        .unwrap();
+        let used: Vec<&str> = qml
+            .split("action: \"")
+            .skip(1)
+            .filter_map(|t| t.split('"').next())
+            .collect();
         for u in &used {
             assert!(ACTIONS.contains(u), "{u} is shown but not allowed");
         }

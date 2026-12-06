@@ -4,22 +4,26 @@ use chrono::{Duration, NaiveDate, NaiveDateTime};
 use serde_json::{Value, json};
 
 use crate::{
-    cli,
+    calendars, cli,
     ics::{self, Event, Freq, Rule},
-    calendars, undo, when, zone,
+    undo, when, zone,
 };
 
 const MINUTE: &str = "%Y-%m-%dT%H:%M";
 
 fn parse_day(s: &str) -> Option<NaiveDateTime> {
-    NaiveDate::parse_from_str(s, "%Y-%m-%d").ok().and_then(|d| d.and_hms_opt(0, 0, 0))
+    NaiveDate::parse_from_str(s, "%Y-%m-%d")
+        .ok()
+        .and_then(|d| d.and_hms_opt(0, 0, 0))
 }
 
 fn parse_start(s: &str) -> Result<(NaiveDateTime, bool), String> {
     if let Ok(d) = NaiveDateTime::parse_from_str(s, MINUTE) {
         return Ok((d, false));
     }
-    parse_day(s).map(|d| (d, true)).ok_or_else(|| format!("bad date: {s}"))
+    parse_day(s)
+        .map(|d| (d, true))
+        .ok_or_else(|| format!("bad date: {s}"))
 }
 
 fn one(id: &str, e: &Event, occ: NaiveDateTime, color: &str, readonly: bool) -> Value {
@@ -56,20 +60,45 @@ pub fn events_json(from: &str, to: &str) -> String {
 }
 
 pub fn events_json_of(all: &[(String, Event)], from: &str, to: &str) -> String {
-    let (Some(from), Some(to)) = (parse_day(from), parse_day(to)) else { return "[]".into() };
+    let (Some(from), Some(to)) = (parse_day(from), parse_day(to)) else {
+        return "[]".into();
+    };
     let mut rows: Vec<(NaiveDateTime, String, Value)> = Vec::new();
     // calendars that are hidden show nothing in the views (their alerts still ring)
     let cals = calendars::list();
     // the events of an account that the server keeps in several parts cannot be written back
-    let locks: std::collections::HashMap<String, crate::dav::DavState> = cals.iter().filter(|c| c.caldav.is_some()).map(|c| (c.slug.clone(), crate::dav::load(&c.slug))).collect();
+    let locks: std::collections::HashMap<String, crate::dav::DavState> = cals
+        .iter()
+        .filter(|c| c.caldav.is_some())
+        .map(|c| (c.slug.clone(), crate::dav::load(&c.slug)))
+        .collect();
     for (id, e) in all {
-        let slug = if e.calendar.is_empty() { calendars::DEFAULT } else { &e.calendar };
-        let Some(cal) = cals.iter().find(|c| c.slug == slug) else { continue };
+        let slug = if e.calendar.is_empty() {
+            calendars::DEFAULT
+        } else {
+            &e.calendar
+        };
+        let Some(cal) = cals.iter().find(|c| c.slug == slug) else {
+            continue;
+        };
         if cal.hidden {
             continue;
         }
         for occ in ics::occurrences(e, from, to) {
-            rows.push((occ, e.summary.clone(), one(id, e, occ, &cal.color, cal.url.is_some() || locks.get(&cal.slug).is_some_and(|st| crate::dav::locked(st, id)))));
+            rows.push((
+                occ,
+                e.summary.clone(),
+                one(
+                    id,
+                    e,
+                    occ,
+                    &cal.color,
+                    cal.url.is_some()
+                        || locks
+                            .get(&cal.slug)
+                            .is_some_and(|st| crate::dav::locked(st, id)),
+                ),
+            ));
         }
     }
     rows.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
@@ -87,17 +116,31 @@ pub fn search_json(query: &str) -> String {
     let today = when::now().date().and_hms_opt(0, 0, 0).unwrap_or_default();
     let mut rows: Vec<(bool, NaiveDateTime, Value)> = Vec::new();
     for (id, e) in cli::load_all() {
-        let slug = if e.calendar.is_empty() { calendars::DEFAULT } else { &e.calendar };
-        let Some(cal) = cals.iter().find(|c| c.slug == slug).filter(|c| !c.hidden) else { continue };
-        if ![&e.summary, &e.place, &e.note].iter().any(|f| f.to_lowercase().contains(&q)) {
+        let slug = if e.calendar.is_empty() {
+            calendars::DEFAULT
+        } else {
+            &e.calendar
+        };
+        let Some(cal) = cals.iter().find(|c| c.slug == slug).filter(|c| !c.hidden) else {
+            continue;
+        };
+        if ![&e.summary, &e.place, &e.note]
+            .iter()
+            .any(|f| f.to_lowercase().contains(&q))
+        {
             continue;
         }
-        let next = ics::occurrences(&e, today, today + Duration::days(366 * 3)).into_iter().next();
+        let next = ics::occurrences(&e, today, today + Duration::days(366 * 3))
+            .into_iter()
+            .next();
         let (upcoming, at) = next.map_or((false, e.display_start()), |n| (true, n));
         rows.push((upcoming, at, json!({"id": id, "title": e.summary, "start": at.format(MINUTE).to_string(), "allDay": e.all_day, "place": e.place, "color": cal.color, "calendar": cal.name})));
     }
     // coming ones first by date, then the past ones, the latest first
-    rows.sort_by(|a, b| b.0.cmp(&a.0).then(if a.0 { a.1.cmp(&b.1) } else { b.1.cmp(&a.1) }));
+    rows.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then(if a.0 { a.1.cmp(&b.1) } else { b.1.cmp(&a.1) })
+    });
     Value::Array(rows.into_iter().take(100).map(|r| r.2).collect()).to_string()
 }
 
@@ -111,7 +154,9 @@ fn apply(e: &mut Event, v: &Value) -> Result<(), String> {
         e.summary = t.trim().to_string();
     }
     if let Some(c) = text("calendar") {
-        e.calendar = calendars::find(c).ok_or_else(|| format!("no calendar named {c}"))?.slug;
+        e.calendar = calendars::find(c)
+            .ok_or_else(|| format!("no calendar named {c}"))?
+            .slug;
     }
     if let Some(p) = text("place") {
         e.place = p.to_string();
@@ -136,7 +181,8 @@ fn apply(e: &mut Event, v: &Value) -> Result<(), String> {
     if let Some(all) = v.get("allDay").and_then(Value::as_bool) {
         e.all_day = all;
     }
-    let to_event_zone = |e: &Event, d: NaiveDateTime| if typed_in_zone { d } else { e.from_display(d) };
+    let to_event_zone =
+        |e: &Event, d: NaiveDateTime| if typed_in_zone { d } else { e.from_display(d) };
     if let Some(s) = text("start") {
         let (d, all) = parse_start(s)?;
         let len = e.length();
@@ -156,7 +202,11 @@ fn apply(e: &mut Event, v: &Value) -> Result<(), String> {
             Some(s) if !s.is_empty() => {
                 let d = parse_start(s)?.0;
                 let d = if e.all_day { d } else { to_event_zone(e, d) };
-                if e.all_day && d <= e.start { None } else { Some(d) }
+                if e.all_day && d <= e.start {
+                    None
+                } else {
+                    Some(d)
+                }
             }
             _ => None,
         };
@@ -175,13 +225,20 @@ fn apply(e: &mut Event, v: &Value) -> Result<(), String> {
             .iter()
             .filter_map(|g| match g {
                 Value::String(t) => crate::ics::parse_guest(t),
-                o => Some((o["email"].as_str()?.to_string(), o["name"].as_str().unwrap_or("").to_string())),
+                o => Some((
+                    o["email"].as_str()?.to_string(),
+                    o["name"].as_str().unwrap_or("").to_string(),
+                )),
             })
             .collect();
         e.set_guests(&guests);
     }
     if let Some(a) = v.get("attachments").and_then(Value::as_array) {
-        e.set_attachments(&a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect::<Vec<_>>());
+        e.set_attachments(
+            &a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect::<Vec<_>>(),
+        );
     }
     if let Some(a) = v.get("alarms").and_then(Value::as_array) {
         e.alarms = a.iter().filter_map(Value::as_i64).collect();
@@ -205,10 +262,18 @@ fn apply(e: &mut Event, v: &Value) -> Result<(), String> {
             r.interval = u32::try_from(i.max(1)).unwrap_or(1);
         }
         if let Some(c) = v.get("count") {
-            r.count = c.as_u64().filter(|n| *n > 0).and_then(|n| u32::try_from(n).ok());
+            r.count = c
+                .as_u64()
+                .filter(|n| *n > 0)
+                .and_then(|n| u32::try_from(n).ok());
         }
         if let Some(u) = v.get("until") {
-            r.until = u.as_str().filter(|s| !s.is_empty()).map(parse_start).transpose()?.map(|p| p.0);
+            r.until = u
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(parse_start)
+                .transpose()?
+                .map(|p| p.0);
         }
     }
     Ok(())
@@ -218,8 +283,15 @@ pub fn add(json: &str) -> Result<String, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
     let id = cli::new_id();
     let now = when::now();
-    let mut e = Event { uid: format!("{id}@filigrane"), start: now, ..Event::default() };
-    if v.get("title").and_then(Value::as_str).is_none_or(|t| t.trim().is_empty()) {
+    let mut e = Event {
+        uid: format!("{id}@filigrane"),
+        start: now,
+        ..Event::default()
+    };
+    if v.get("title")
+        .and_then(Value::as_str)
+        .is_none_or(|t| t.trim().is_empty())
+    {
         return Err("the title is empty".into());
     }
     if v.get("start").is_none() {
@@ -227,7 +299,11 @@ pub fn add(json: &str) -> Result<String, String> {
     }
     apply(&mut e, &v)?;
     if v.get("alarms").is_none() {
-        e.alarms = if e.all_day { vec![] } else { crate::settings::default_alarms() };
+        e.alarms = if e.all_day {
+            vec![]
+        } else {
+            crate::settings::default_alarms()
+        };
     }
     cli::save(&id, &e)?;
     undo::commit(&format!("add {}", e.summary));
@@ -269,17 +345,35 @@ pub fn parse_quick(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     let now = when::now();
     let found = (1..=words.len().min(3)).rev().find_map(|n| {
-        let head: Vec<&str> = words[..n].iter().copied().enumerate().filter(|(i, w)| !(*i == 1 && matches!(*w, "à" | "at"))).map(|(_, w)| w).collect();
+        let head: Vec<&str> = words[..n]
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(i, w)| !(*i == 1 && matches!(*w, "à" | "at")))
+            .map(|(_, w)| w)
+            .collect();
         when::parse_when(&head.join(" "), now).ok().map(|w| (n, w))
     });
-    let Some((n, (start, all_day))) = found else { return "{}".into() };
+    let Some((n, (start, all_day))) = found else {
+        return "{}".into();
+    };
     let title = words[n..].join(" ");
     if title.is_empty() {
         return "{}".into();
     }
     let reminder = words[0].starts_with('+');
-    let alarms: Vec<i64> = if reminder { vec![0] } else if all_day { vec![] } else { crate::settings::default_alarms() };
-    let end = if all_day || reminder { None } else { Some(start + Duration::seconds(crate::settings::default_length())) };
+    let alarms: Vec<i64> = if reminder {
+        vec![0]
+    } else if all_day {
+        vec![]
+    } else {
+        crate::settings::default_alarms()
+    };
+    let end = if all_day || reminder {
+        None
+    } else {
+        Some(start + Duration::seconds(crate::settings::default_length()))
+    };
     json!({"title": title, "start": if all_day { start.format("%Y-%m-%d").to_string() } else { start.format(MINUTE).to_string() }, "end": end.map(|e| e.format(MINUTE).to_string()), "allDay": all_day, "alarms": alarms, "reminder": reminder}).to_string()
 }
 
@@ -291,9 +385,23 @@ mod tests {
     fn quick_reads_a_date_then_a_title() {
         unsafe { std::env::set_var("FILI_CAL_NOW", "2026-11-25T10:00") };
         let v: Value = serde_json::from_str(&parse_quick("demain à 9h Appeler la banque")).unwrap();
-        assert_eq!((v["title"].as_str(), v["start"].as_str(), v["allDay"].as_bool()), (Some("Appeler la banque"), Some("2026-11-26T09:00"), Some(false)));
+        assert_eq!(
+            (
+                v["title"].as_str(),
+                v["start"].as_str(),
+                v["allDay"].as_bool()
+            ),
+            (
+                Some("Appeler la banque"),
+                Some("2026-11-26T09:00"),
+                Some(false)
+            )
+        );
         let v: Value = serde_json::from_str(&parse_quick("+30m Bread")).unwrap();
-        assert_eq!((v["reminder"].as_bool(), v["alarms"][0].as_i64()), (Some(true), Some(0)));
+        assert_eq!(
+            (v["reminder"].as_bool(), v["alarms"][0].as_i64()),
+            (Some(true), Some(0))
+        );
         assert_eq!(parse_quick("Dentist"), "{}");
         assert_eq!(parse_quick("14:00"), "{}");
     }

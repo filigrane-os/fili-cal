@@ -16,12 +16,20 @@ pub fn now() -> NaiveDateTime {
 pub fn to_epoch(dt: NaiveDateTime) -> i64 {
     match Local.from_local_datetime(&dt) {
         chrono::LocalResult::Single(t) | chrono::LocalResult::Ambiguous(t, _) => t.timestamp(),
-        chrono::LocalResult::None => Local.from_local_datetime(&(dt + Duration::hours(1))).earliest().map_or(0, |t| t.timestamp()),
+        chrono::LocalResult::None => Local
+            .from_local_datetime(&(dt + Duration::hours(1)))
+            .earliest()
+            .map_or(0, |t| t.timestamp()),
     }
 }
 
 pub fn from_epoch(e: i64) -> NaiveDateTime {
-    Local.timestamp_opt(e, 0).earliest().map_or(chrono::DateTime::UNIX_EPOCH.naive_utc(), |t| t.naive_local())
+    Local
+        .timestamp_opt(e, 0)
+        .earliest()
+        .map_or(chrono::DateTime::UNIX_EPOCH.naive_utc(), |t| {
+            t.naive_local()
+        })
 }
 
 /// "90s", "10m", "2h", "1d", "1w", "1h30m", "10" (minutes) → seconds
@@ -58,8 +66,14 @@ pub fn parse_duration(s: &str) -> Result<i64, String> {
 
 fn parse_time(s: &str) -> Option<NaiveTime> {
     let s = s.replace('h', ":");
-    let s = if s.ends_with(':') { format!("{s}00") } else { s };
-    NaiveTime::parse_from_str(&s, "%H:%M").ok().or_else(|| NaiveTime::parse_from_str(&s, "%H:%M:%S").ok())
+    let s = if s.ends_with(':') {
+        format!("{s}00")
+    } else {
+        s
+    };
+    NaiveTime::parse_from_str(&s, "%H:%M")
+        .ok()
+        .or_else(|| NaiveTime::parse_from_str(&s, "%H:%M:%S").ok())
 }
 
 fn weekday(s: &str) -> Option<Weekday> {
@@ -100,18 +114,37 @@ pub fn parse_when(input: &str, now: NaiveDateTime) -> Result<(NaiveDateTime, boo
     let s: String = lower
         .iter()
         .enumerate()
-        .map(|(i, &c)| if c == 't' && i > 0 && lower[i - 1].is_ascii_digit() && lower.get(i + 1).is_some_and(|n| n.is_ascii_digit()) { ' ' } else { c })
+        .map(|(i, &c)| {
+            if c == 't'
+                && i > 0
+                && lower[i - 1].is_ascii_digit()
+                && lower.get(i + 1).is_some_and(|n| n.is_ascii_digit())
+            {
+                ' '
+            } else {
+                c
+            }
+        })
         .collect();
     if let Some(rest) = s.strip_prefix('+') {
         return Ok((now + Duration::seconds(parse_duration(rest)?), false));
     }
     let toks: Vec<&str> = s.split_whitespace().collect();
-    let bad = || format!("cannot read the date: {input} (try 14:30, tomorrow 09:00, 2026-12-24 20:00, +2h)");
+    let bad = || {
+        format!("cannot read the date: {input} (try 14:30, tomorrow 09:00, 2026-12-24 20:00, +2h)")
+    };
     match toks.as_slice() {
         [one] => {
             if let Some(t) = parse_time(one) {
                 let today = now.date().and_time(t);
-                return Ok((if today > now { today } else { today + Duration::days(1) }, false));
+                return Ok((
+                    if today > now {
+                        today
+                    } else {
+                        today + Duration::days(1)
+                    },
+                    false,
+                ));
             }
             let d = parse_date(one, now.date()).ok_or_else(bad)?;
             Ok((d.and_time(NaiveTime::MIN), true))

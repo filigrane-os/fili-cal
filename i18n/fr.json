@@ -64,6 +64,8 @@
  "Imported %1 events": "%1 événements importés",
  "Imported %1 events, %2 replaced": "%1 événements importés, dont %2 remplacés",
  "Exported to %1": "Exporté dans %1",
+ "Not printed: %1": "Impression impossible : %1",
+ "Nothing planned": "Rien de prévu",
  "Import events": "Importer des événements",
  "File or link": "Fichier ou lien",
  "Add to calendar": "Ajouter au calendrier",

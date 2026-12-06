@@ -137,7 +137,12 @@ pub mod qobject {
         // Creates a calendar; returns its slug, empty when it failed (see message)
         #[qinvokable]
         #[cxx_name = "calendarAdd"]
-        fn calendar_add(self: Pin<&mut Agenda>, name: &QString, color: &QString, url: &QString) -> QString;
+        fn calendar_add(
+            self: Pin<&mut Agenda>,
+            name: &QString,
+            color: &QString,
+            url: &QString,
+        ) -> QString;
         // Events whose title, place or notes hold the text, over all time, as JSON [{id, title, start, allDay, place, color, calendar}]
         #[qinvokable]
         fn search(self: &Agenda, text: &QString) -> QString;
@@ -161,7 +166,16 @@ pub mod qobject {
         // the reply is sent to the organizer by Facteur; false when it failed (see message)
         #[qinvokable]
         #[cxx_name = "replyInvite"]
-        fn reply_invite(self: Pin<&mut Agenda>, source: &QString, answer: &QString, calendar: &QString) -> bool;
+        fn reply_invite(
+            self: Pin<&mut Agenda>,
+            source: &QString,
+            answer: &QString,
+            calendar: &QString,
+        ) -> bool;
+        // What the window shows in the Print panel (fili-print); `json`: see `print_page`; an error shows in the bar
+        #[qinvokable]
+        #[cxx_name = "printView"]
+        fn print_view(self: Pin<&mut Agenda>, json: &QString);
         // Writes the events of a calendar (slug, "all" = every one) to a file or into a folder; false when it failed
         #[qinvokable]
         #[cxx_name = "exportTo"]
@@ -189,7 +203,12 @@ pub mod qobject {
         // it is done, and `message` says how it went. The password goes to the keyring, nowhere else.
         #[qinvokable]
         #[cxx_name = "accountConnect"]
-        fn account_connect(self: Pin<&mut Agenda>, address: &QString, user: &QString, password: &QString);
+        fn account_connect(
+            self: Pin<&mut Agenda>,
+            address: &QString,
+            user: &QString,
+            password: &QString,
+        );
         // Fetches the subscriptions now (in the background); the files are read again a little later
         #[qinvokable]
         #[cxx_name = "syncNow"]
@@ -197,7 +216,12 @@ pub mod qobject {
         // Changes `name`, `color` or `hidden` ("true"/"false") of a calendar
         #[qinvokable]
         #[cxx_name = "calendarSet"]
-        fn calendar_set(self: Pin<&mut Agenda>, slug: &QString, key: &QString, value: &QString) -> bool;
+        fn calendar_set(
+            self: Pin<&mut Agenda>,
+            slug: &QString,
+            key: &QString,
+            value: &QString,
+        ) -> bool;
         // Deletes a calendar and its events (to the trash)
         #[qinvokable]
         #[cxx_name = "calendarRemove"]
@@ -255,7 +279,10 @@ fn home() -> String {
 }
 
 fn state_dir() -> PathBuf {
-    PathBuf::from(std::env::var("XDG_STATE_HOME").unwrap_or_else(|_| format!("{}/.local/state", home()))).join("filigrane")
+    PathBuf::from(
+        std::env::var("XDG_STATE_HOME").unwrap_or_else(|_| format!("{}/.local/state", home())),
+    )
+    .join("filigrane")
 }
 
 fn ui_file() -> PathBuf {
@@ -264,25 +291,42 @@ fn ui_file() -> PathBuf {
 
 // `key=value` lines: reading of a key
 fn ui_get(text: &str, key: &str) -> String {
-    text.lines().find_map(|l| l.split_once('=').filter(|(k, _)| *k == key).map(|(_, v)| v.trim().to_string())).unwrap_or_default()
+    text.lines()
+        .find_map(|l| {
+            l.split_once('=')
+                .filter(|(k, _)| *k == key)
+                .map(|(_, v)| v.trim().to_string())
+        })
+        .unwrap_or_default()
 }
 
 // The same text with the key set (or removed when the value is empty)
 fn ui_set(text: &str, key: &str, value: &str) -> String {
     let clean = |s: &str| s.replace(['\n', '\r'], " ");
     let (key, value) = (clean(key).replace('=', "-"), clean(value));
-    let mut lines: Vec<String> =
-        text.lines().filter(|l| l.split_once('=').is_none_or(|(k, _)| k != key)).map(String::from).collect();
+    let mut lines: Vec<String> = text
+        .lines()
+        .filter(|l| l.split_once('=').is_none_or(|(k, _)| k != key))
+        .map(String::from)
+        .collect();
     if !value.trim().is_empty() {
         lines.push(format!("{key}={}", value.trim()));
     }
     lines.sort();
-    if lines.is_empty() { String::new() } else { lines.join("\n") + "\n" }
+    if lines.is_empty() {
+        String::new()
+    } else {
+        lines.join("\n") + "\n"
+    }
 }
 
 fn ui_store(key: &str, value: &str) {
     let path = ui_file();
-    let text = ui_set(&std::fs::read_to_string(&path).unwrap_or_default(), key, value);
+    let text = ui_set(
+        &std::fs::read_to_string(&path).unwrap_or_default(),
+        key,
+        value,
+    );
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -291,11 +335,15 @@ fn ui_store(key: &str, value: &str) {
 
 // State of fili-theme ("light" or "dark"), like FiliTheme.qml of the fili-shell
 fn read_light() -> bool {
-    std::fs::read_to_string(state_dir().join("theme")).map(|t| t.trim() == "light").unwrap_or(false)
+    std::fs::read_to_string(state_dir().join("theme"))
+        .map(|t| t.trim() == "light")
+        .unwrap_or(false)
 }
 
 fn read_accent() -> String {
-    std::fs::read_to_string(state_dir().join("accent")).map(|t| t.trim().to_string()).unwrap_or_else(|_| "default".into())
+    std::fs::read_to_string(state_dir().join("accent"))
+        .map(|t| t.trim().to_string())
+        .unwrap_or_else(|_| "default".into())
 }
 
 pub fn args() -> Vec<String> {
@@ -307,10 +355,18 @@ pub fn args() -> Vec<String> {
 fn watch_dir(dir: PathBuf, then: impl Fn() -> bool + Send + 'static) {
     std::thread::spawn(move || {
         let _ = std::fs::create_dir_all(&dir);
-        let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()) else { return };
+        let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()) else {
+            return;
+        };
         let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
         if fd < 0
-            || unsafe { libc::inotify_add_watch(fd, c.as_ptr(), libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE) } < 0
+            || unsafe {
+                libc::inotify_add_watch(
+                    fd,
+                    c.as_ptr(),
+                    libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE,
+                )
+            } < 0
         {
             return;
         }
@@ -363,7 +419,10 @@ impl cxx_qt::Initialize for qobject::Fili {
         // Commands from `fili-cal ctl`
         let qt = self.qt_thread();
         crate::ctl::serve(move |id, verb, arg| {
-            let _ = qt.queue(move |mut f| f.as_mut().command(id, &QString::from(&verb), &QString::from(&arg)));
+            let _ = qt.queue(move |mut f| {
+                f.as_mut()
+                    .command(id, &QString::from(&verb), &QString::from(&arg))
+            });
         });
     }
 }
@@ -405,7 +464,10 @@ impl qobject::Fili {
     }
 
     pub fn window_buttons(&self) -> bool {
-        ui_get(&std::fs::read_to_string(ui_file()).unwrap_or_default(), "window_buttons") != "0"
+        ui_get(
+            &std::fs::read_to_string(ui_file()).unwrap_or_default(),
+            "window_buttons",
+        ) != "0"
     }
 
     pub fn set_window_buttons(&self, on: bool) {
@@ -417,7 +479,10 @@ impl qobject::Fili {
     }
 
     pub fn ui_state(&self, key: &QString) -> QString {
-        QString::from(&ui_get(&std::fs::read_to_string(ui_file()).unwrap_or_default(), &key.to_string()))
+        QString::from(&ui_get(
+            &std::fs::read_to_string(ui_file()).unwrap_or_default(),
+            &key.to_string(),
+        ))
     }
 
     pub fn set_ui_state(&self, key: &QString, value: &QString) {
@@ -425,18 +490,24 @@ impl qobject::Fili {
     }
 
     pub fn about_rows(&self) -> QString {
-        let version =
-            option_env!("FILI_CAL_GIT").map(str::to_string).unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+        let version = option_env!("FILI_CAL_GIT")
+            .map(str::to_string)
+            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
         let rows = [
             (i18n::tr("Also known as"), "fili-cal".to_string()),
             (i18n::tr("Part of"), "Filigrane".to_string()),
             (i18n::tr("Version"), version),
             (i18n::tr("Events"), cli::store().display().to_string()),
             (i18n::tr("Format"), "iCalendar (.ics)".to_string()),
-            (i18n::tr("Settings"), "~/.config/filigrane/fili-cal.toml".to_string()),
+            (
+                i18n::tr("Settings"),
+                "~/.config/filigrane/fili-cal.toml".to_string(),
+            ),
         ];
-        let items: Vec<String> =
-            rows.iter().map(|(k, v)| format!("[{},{}]", theme::json_str(k), theme::json_str(v))).collect();
+        let items: Vec<String> = rows
+            .iter()
+            .map(|(k, v)| format!("[{},{}]", theme::json_str(k), theme::json_str(v)))
+            .collect();
         QString::from(&format!("[{}]", items.join(",")))
     }
 
@@ -475,12 +546,17 @@ impl qobject::Fili {
     }
 
     pub fn lia_available(&self) -> bool {
-        std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("fili-ai-daemon").is_file()))
+        std::env::var_os("PATH")
+            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("fili-ai-daemon").is_file()))
     }
 
     pub fn report_problem(&self, text: &QString) -> QString {
         let said = text.to_string();
-        let message = if said.trim().is_empty() { "Problem reported from the Debug panel".to_string() } else { said };
+        let message = if said.trim().is_empty() {
+            "Problem reported from the Debug panel".to_string()
+        } else {
+            said
+        };
         QString::from(&crate::logs::incident("manual", &message, true).unwrap_or_default())
     }
 
@@ -520,7 +596,13 @@ pub struct AgendaRust {
 
 impl Default for AgendaRust {
     fn default() -> Self {
-        AgendaRust { events: QString::from("[]"), message: QString::default(), failed: false, range: (String::new(), String::new()), problem: String::new() }
+        AgendaRust {
+            events: QString::from("[]"),
+            message: QString::default(),
+            failed: false,
+            range: (String::new(), String::new()),
+            problem: String::new(),
+        }
     }
 }
 
@@ -547,7 +629,11 @@ impl qobject::Agenda {
         if let Ok(text) = std::fs::read_to_string(&note) {
             let _ = std::fs::remove_file(&note);
             let (kind, rest) = text.split_once('\t').unwrap_or(("error", &text));
-            let shown = if kind == "ok" { i18n::trf("Connected: %1", &[&rest]) } else { rest.to_string() };
+            let shown = if kind == "ok" {
+                i18n::trf("Connected: %1", &[&rest])
+            } else {
+                rest.to_string()
+            };
             self.as_mut().rust_mut().message = QString::from(&shown);
             self.as_mut().rust_mut().failed = kind != "ok";
             self.as_mut().changed();
@@ -558,11 +644,18 @@ impl qobject::Agenda {
         let problem = match scan.unreadable.as_slice() {
             [] => String::new(),
             [(id, why)] => i18n::trf("The file %1.ics cannot be read (%2)", &[&id, &why]),
-            list => i18n::trf("%1 files cannot be read, the first is %2.ics", &[&list.len(), &list[0].0]),
+            list => i18n::trf(
+                "%1 files cannot be read, the first is %2.ics",
+                &[&list.len(), &list[0].0],
+            ),
         };
         if problem != self.problem {
             let shown = self.message.to_string();
-            self.as_mut().rust_mut().message = if problem.is_empty() && shown != self.problem { self.message.clone() } else { QString::from(&problem) };
+            self.as_mut().rust_mut().message = if problem.is_empty() && shown != self.problem {
+                self.message.clone()
+            } else {
+                QString::from(&problem)
+            };
             self.as_mut().rust_mut().problem = problem;
             self.as_mut().rust_mut().failed = false;
             self.as_mut().changed();
@@ -621,10 +714,18 @@ impl qobject::Agenda {
     }
 
     fn step_back(mut self: Pin<&mut Self>, again: bool) -> bool {
-        match if again { crate::undo::redo() } else { crate::undo::undo() } {
+        match if again {
+            crate::undo::redo()
+        } else {
+            crate::undo::undo()
+        } {
             Ok(label) => {
                 self.as_mut().refresh();
-                let text = if again { i18n::trf("Done again: %1", &[&label]) } else { i18n::trf("Undone: %1", &[&label]) };
+                let text = if again {
+                    i18n::trf("Done again: %1", &[&label])
+                } else {
+                    i18n::trf("Undone: %1", &[&label])
+                };
                 self.as_mut().rust_mut().message = QString::from(&text);
                 self.as_mut().rust_mut().failed = false;
                 self.as_mut().changed();
@@ -653,7 +754,14 @@ impl qobject::Agenda {
         match crate::exchange::import(&source.to_string(), &calendar.to_string()) {
             Ok((added, replaced)) => {
                 self.as_mut().refresh();
-                let text = if replaced == 0 { i18n::trf("Imported %1 events", &[&added]) } else { i18n::trf("Imported %1 events, %2 replaced", &[&(added + replaced), &replaced]) };
+                let text = if replaced == 0 {
+                    i18n::trf("Imported %1 events", &[&added])
+                } else {
+                    i18n::trf(
+                        "Imported %1 events, %2 replaced",
+                        &[&(added + replaced), &replaced],
+                    )
+                };
                 self.as_mut().rust_mut().message = QString::from(&text);
                 self.as_mut().rust_mut().failed = false;
                 self.as_mut().changed();
@@ -686,20 +794,29 @@ impl qobject::Agenda {
                 std::thread::spawn(move || {
                     let _ = crate::join::open(&url);
                 });
-                self.as_mut().rust_mut().message = QString::from(&i18n::trf("Joining %1 (%2)", &[&title, &j.service]));
+                self.as_mut().rust_mut().message =
+                    QString::from(&i18n::trf("Joining %1 (%2)", &[&title, &j.service]));
                 self.as_mut().rust_mut().failed = false;
                 self.as_mut().changed();
                 true
             }
             None => {
-                self.as_mut().fail(i18n::tr("no meeting with a link right now").to_string());
+                self.as_mut()
+                    .fail(i18n::tr("no meeting with a link right now").to_string());
                 false
             }
         }
     }
 
-    pub fn reply_invite(mut self: Pin<&mut Self>, source: &QString, answer: &QString, calendar: &QString) -> bool {
-        let Some(a) = crate::invites::Answer::parse(&answer.to_string()) else { return false };
+    pub fn reply_invite(
+        mut self: Pin<&mut Self>,
+        source: &QString,
+        answer: &QString,
+        calendar: &QString,
+    ) -> bool {
+        let Some(a) = crate::invites::Answer::parse(&answer.to_string()) else {
+            return false;
+        };
         match crate::invites::reply(&source.to_string(), a, &calendar.to_string(), false) {
             Ok(text) => {
                 self.as_mut().refresh();
@@ -715,11 +832,27 @@ impl qobject::Agenda {
         }
     }
 
+    pub fn print_view(mut self: Pin<&mut Self>, json: &QString) {
+        let result = (|| -> Result<(), String> {
+            let view: serde_json::Value =
+                serde_json::from_str(&json.to_string()).map_err(|e| e.to_string())?;
+            let (title, body) = crate::print_page::page_body(&view);
+            let html = fili_ui::print::page(&title, &body, crate::print_page::EXTRA);
+            fili_ui::print::print_html("fili-cal", &title, &html)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })();
+        if let Err(e) = result {
+            self.as_mut().fail(i18n::trf("Not printed: %1", &[&e]));
+        }
+    }
+
     pub fn export_to(mut self: Pin<&mut Self>, calendar: &QString, path: &QString) -> bool {
         let cal = calendar.to_string();
         match crate::exchange::export_to(Some(&cal), &path.to_string()) {
             Ok(file) => {
-                self.as_mut().rust_mut().message = QString::from(&i18n::trf("Exported to %1", &[&file]));
+                self.as_mut().rust_mut().message =
+                    QString::from(&i18n::trf("Exported to %1", &[&file]));
                 self.as_mut().rust_mut().failed = false;
                 self.as_mut().changed();
                 true
@@ -751,12 +884,26 @@ impl qobject::Agenda {
         QString::from(&std::env::var("FILI_CAL_NEW").unwrap_or_default())
     }
 
-    pub fn account_connect(mut self: Pin<&mut Self>, address: &QString, user: &QString, password: &QString) {
-        let (address, user, password) = (address.to_string(), user.to_string(), password.to_string());
-        let Ok(exe) = std::env::current_exe() else { return };
-        let child = std::process::Command::new(exe).args(["calendar", "connect", &address, &user]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn();
+    pub fn account_connect(
+        mut self: Pin<&mut Self>,
+        address: &QString,
+        user: &QString,
+        password: &QString,
+    ) {
+        let (address, user, password) =
+            (address.to_string(), user.to_string(), password.to_string());
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
+        let child = std::process::Command::new(exe)
+            .args(["calendar", "connect", &address, &user])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn();
         let Ok(mut child) = child else {
-            self.as_mut().fail(i18n::tr("could not start the connection").to_string());
+            self.as_mut()
+                .fail(i18n::tr("could not start the connection").to_string());
             return;
         };
         if let Some(mut pipe) = child.stdin.take() {
@@ -769,8 +916,21 @@ impl qobject::Agenda {
         // the result is told by a file, read by the next refresh
         std::thread::spawn(move || {
             let note = match child.wait_with_output() {
-                Ok(o) if o.status.success() => format!("ok\t{}", String::from_utf8_lossy(&o.stdout).lines().collect::<Vec<_>>().join(", ")),
-                Ok(o) => format!("error\t{}", String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("").trim_start_matches("fili-cal: ")),
+                Ok(o) if o.status.success() => format!(
+                    "ok\t{}",
+                    String::from_utf8_lossy(&o.stdout)
+                        .lines()
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                Ok(o) => format!(
+                    "error\t{}",
+                    String::from_utf8_lossy(&o.stderr)
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .trim_start_matches("fili-cal: ")
+                ),
                 Err(e) => format!("error\t{e}"),
             };
             let dir = cli::state().join("fili-cal");
@@ -782,15 +942,32 @@ impl qobject::Agenda {
     pub fn sync_now(&self) {
         // every subscription and account, due or not: a process of its own that waits for none
         if let Ok(exe) = std::env::current_exe() {
-            for c in crate::calendars::list().iter().filter(|c| c.url.is_some() || c.caldav.is_some()) {
-                let _ = std::process::Command::new(&exe).args(["calendar", "sync", &c.slug]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+            for c in crate::calendars::list()
+                .iter()
+                .filter(|c| c.url.is_some() || c.caldav.is_some())
+            {
+                let _ = std::process::Command::new(&exe)
+                    .args(["calendar", "sync", &c.slug])
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn();
             }
         }
     }
 
-    pub fn calendar_add(mut self: Pin<&mut Self>, name: &QString, color: &QString, url: &QString) -> QString {
+    pub fn calendar_add(
+        mut self: Pin<&mut Self>,
+        name: &QString,
+        color: &QString,
+        url: &QString,
+    ) -> QString {
         let url = url.to_string();
-        let made = if url.trim().is_empty() { crate::calendars::create(&name.to_string(), &color.to_string()) } else { crate::calendars::subscribe(&name.to_string(), &url, &color.to_string(), None) };
+        let made = if url.trim().is_empty() {
+            crate::calendars::create(&name.to_string(), &color.to_string())
+        } else {
+            crate::calendars::subscribe(&name.to_string(), &url, &color.to_string(), None)
+        };
         if made.is_ok() && !url.trim().is_empty() {
             self.sync_now();
         }
@@ -806,8 +983,17 @@ impl qobject::Agenda {
         }
     }
 
-    pub fn calendar_set(mut self: Pin<&mut Self>, slug: &QString, key: &QString, value: &QString) -> bool {
-        self.calendar_done(crate::calendars::update(&slug.to_string(), &key.to_string(), &value.to_string()))
+    pub fn calendar_set(
+        mut self: Pin<&mut Self>,
+        slug: &QString,
+        key: &QString,
+        value: &QString,
+    ) -> bool {
+        self.calendar_done(crate::calendars::update(
+            &slug.to_string(),
+            &key.to_string(),
+            &value.to_string(),
+        ))
     }
 
     pub fn calendar_remove(mut self: Pin<&mut Self>, slug: &QString) -> bool {
@@ -837,7 +1023,8 @@ impl qobject::Agenda {
     }
 
     pub fn set_place_suggestions(&self, on: bool) {
-        if let Err(e) = crate::settings::set("place_suggestions", if on { "true" } else { "false" }) {
+        if let Err(e) = crate::settings::set("place_suggestions", if on { "true" } else { "false" })
+        {
             eprintln!("fili-cal: cannot write the settings: {e}");
         }
     }

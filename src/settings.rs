@@ -24,7 +24,10 @@ fn value(key: &str) -> Option<String> {
         let line = line.split('#').next().unwrap_or("").trim();
         if let Some(name) = line.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
             in_section = name.trim() == "agenda";
-        } else if in_section && let Some((k, v)) = line.split_once('=') && k.trim() == key {
+        } else if in_section
+            && let Some((k, v)) = line.split_once('=')
+            && k.trim() == key
+        {
             return Some(v.trim().trim_matches('"').trim().to_string());
         }
     }
@@ -40,7 +43,10 @@ pub fn ensure_file() {
     if let Some(dir) = p.parent() {
         let _ = fs::create_dir_all(dir);
     }
-    let _ = fs::write(&p, "[agenda]\n# first_day = \"monday\"     # monday ... sunday; default: the first day of the language\n# clock = 24             # 24 or 12 hours\n# default_length = \"1h\"  # length of a new event\n# default_alert = \"10m\"  # alert of a new timed event, \"none\" for no alert\n# work_week = false      # hide Saturday and Sunday in the week and month views\n# week_numbers = false   # the number of the week in the month view\n# travel_time = \"20m\"  # an extra alert this long before an event that has a place\n# first_hour = 7         # the hour the day and week views scroll to when today is not shown\n# all_day_alert_hour = 9 # the hour the alert of a whole-day event rings\n# place_suggestions = true  # suggest real places as the Place field is typed (sends that text to the server below)\n# place_search = \"https://photon.komoot.io/api/\"  # the Photon server asked for them (OpenStreetMap), \"none\" to turn off\n");
+    let _ = fs::write(
+        &p,
+        "[agenda]\n# first_day = \"monday\"     # monday ... sunday; default: the first day of the language\n# clock = 24             # 24 or 12 hours\n# default_length = \"1h\"  # length of a new event\n# default_alert = \"10m\"  # alert of a new timed event, \"none\" for no alert\n# work_week = false      # hide Saturday and Sunday in the week and month views\n# week_numbers = false   # the number of the week in the month view\n# travel_time = \"20m\"  # an extra alert this long before an event that has a place\n# first_hour = 7         # the hour the day and week views scroll to when today is not shown\n# all_day_alert_hour = 9 # the hour the alert of a whole-day event rings\n# place_suggestions = true  # suggest real places as the Place field is typed (sends that text to the server below)\n# place_search = \"https://photon.komoot.io/api/\"  # the Photon server asked for them (OpenStreetMap), \"none\" to turn off\n",
+    );
 }
 
 /// The Photon server that suggests places as they are typed (komoot's public one by default: free, open source, OpenStreetMap
@@ -60,7 +66,11 @@ pub fn place_suggestions() -> bool {
 
 /// The server the Place field asks while typing, empty when the suggestions are off
 pub fn place_search() -> String {
-    if place_suggestions() { place_server() } else { String::new() }
+    if place_suggestions() {
+        place_server()
+    } else {
+        String::new()
+    }
 }
 
 /// Writes `key = value` in the `[agenda]` section of fili-cal.toml (value as TOML: `true`, `"1h"`): replaces the key, or its
@@ -87,7 +97,10 @@ pub fn set(key: &str, value: &str) -> std::io::Result<()> {
         let k = |s: &str| s.split_once('=').map(|(k, _)| k.trim().to_string());
         if k(t.split('#').next().unwrap_or("")).as_deref() == Some(key) {
             set_at = Some(i);
-        } else if let Some(c) = t.strip_prefix('#') && k(c).as_deref() == Some(key) && commented.is_none() {
+        } else if let Some(c) = t.strip_prefix('#')
+            && k(c).as_deref() == Some(key)
+            && commented.is_none()
+        {
             commented = Some(i);
         }
     }
@@ -107,17 +120,26 @@ pub fn set(key: &str, value: &str) -> std::io::Result<()> {
 
 /// Time to get to an event that has a place, in seconds (an extra alert that long before it; 0 = none, the default)
 pub fn travel_time() -> i64 {
-    value("travel_time").and_then(|v| when::parse_duration(&v).ok()).filter(|s| *s > 0).unwrap_or(0)
+    value("travel_time")
+        .and_then(|v| when::parse_duration(&v).ok())
+        .filter(|s| *s > 0)
+        .unwrap_or(0)
 }
 
 /// The hour an alert of a whole-day event rings (default 9)
 pub fn all_day_hour() -> u32 {
-    value("all_day_alert_hour").and_then(|h| h.parse::<u32>().ok()).filter(|h| *h < 24).unwrap_or(9)
+    value("all_day_alert_hour")
+        .and_then(|h| h.parse::<u32>().ok())
+        .filter(|h| *h < 24)
+        .unwrap_or(9)
 }
 
 /// Length of a new event in seconds (default one hour)
 pub fn default_length() -> i64 {
-    value("default_length").and_then(|v| when::parse_duration(&v).ok()).filter(|s| *s > 0).unwrap_or(3600)
+    value("default_length")
+        .and_then(|v| when::parse_duration(&v).ok())
+        .filter(|s| *s > 0)
+        .unwrap_or(3600)
 }
 
 /// Alert of a new timed event, seconds before the start (default 10 minutes); None = no alert
@@ -186,13 +208,27 @@ mod tests {
         assert_eq!(place_server(), "https://photon.komoot.io/api/");
         set("place_suggestions", "true").unwrap();
         assert!(place_suggestions());
-        assert_eq!(fs::read_to_string(theme::path()).unwrap(), "[theme]\naccent = \"blue\"\n[agenda]\nplace_suggestions = true\nclock = 12\n[other]\nx = 1\n");
+        assert_eq!(
+            fs::read_to_string(theme::path()).unwrap(),
+            "[theme]\naccent = \"blue\"\n[agenda]\nplace_suggestions = true\nclock = 12\n[other]\nx = 1\n"
+        );
         fs::write(theme::path(), "[theme]\naccent = \"blue\"\n").unwrap();
         set("place_suggestions", "false").unwrap();
-        assert_eq!(fs::read_to_string(theme::path()).unwrap(), "[theme]\naccent = \"blue\"\n[agenda]\nplace_suggestions = false\n");
+        assert_eq!(
+            fs::read_to_string(theme::path()).unwrap(),
+            "[theme]\naccent = \"blue\"\n[agenda]\nplace_suggestions = false\n"
+        );
         fs::write(theme::path(), "[theme]\nfirst_day = \"friday\"\n[agenda]\nfirst_day = \"monday\" # comment\nclock = 12\ndefault_length = \"45m\"\ndefault_alert = \"none\"\nfirst_hour = 8\n").unwrap();
         let v: serde_json::Value = serde_json::from_str(&json()).unwrap();
-        assert_eq!((v["firstDay"].as_i64(), v["clock12"].as_bool(), v["firstHour"].as_i64(), v["defaultAlert"].as_i64()), (Some(1), Some(true), Some(8), Some(-1)));
+        assert_eq!(
+            (
+                v["firstDay"].as_i64(),
+                v["clock12"].as_bool(),
+                v["firstHour"].as_i64(),
+                v["defaultAlert"].as_i64()
+            ),
+            (Some(1), Some(true), Some(8), Some(-1))
+        );
         let _ = fs::remove_dir_all(&tmp);
     }
 }

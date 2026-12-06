@@ -47,7 +47,12 @@ impl Ring {
 
     /// Entries after number `seq` (0: all of them) and the number of the last one.
     pub fn since(&self, seq: u64) -> (u64, Vec<(u8, String)>) {
-        let out = self.entries.iter().filter(|(n, _, _)| *n > seq).map(|(_, l, t)| (*l, t.clone())).collect();
+        let out = self
+            .entries
+            .iter()
+            .filter(|(n, _, _)| *n > seq)
+            .map(|(_, l, t)| (*l, t.clone()))
+            .collect();
         (self.next, out)
     }
 
@@ -74,21 +79,35 @@ static STATE: OnceLock<Mutex<State>> = OnceLock::new();
 pub fn log_path(app: &str) -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_default();
     let state = std::env::var("XDG_STATE_HOME").unwrap_or_else(|_| format!("{home}/.local/state"));
-    PathBuf::from(state).join("filigrane/logs").join(format!("{app}.log"))
+    PathBuf::from(state)
+        .join("filigrane/logs")
+        .join(format!("{app}.log"))
 }
 
 fn open(path: &PathBuf) -> Option<fs::File> {
     fs::create_dir_all(path.parent()?).ok()?;
-    fs::OpenOptions::new().create(true).append(true).open(path).ok()
+    fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .ok()
 }
 
 fn clock() -> String {
     // Local time, to the millisecond
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
     let secs = now.as_secs() as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&secs, &mut tm) };
-    format!("{:02}:{:02}:{:02}.{:03}", tm.tm_hour, tm.tm_min, tm.tm_sec, now.subsec_millis())
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        tm.tm_hour,
+        tm.tm_min,
+        tm.tm_sec,
+        now.subsec_millis()
+    )
 }
 
 fn level_name(level: u8) -> &'static str {
@@ -134,7 +153,11 @@ pub fn clear() {
 }
 
 pub fn path() -> PathBuf {
-    STATE.get().and_then(|s| s.lock().ok()).map(|s| s.path.clone()).unwrap_or_default()
+    STATE
+        .get()
+        .and_then(|s| s.lock().ok())
+        .map(|s| s.path.clone())
+        .unwrap_or_default()
 }
 
 struct Logger {
@@ -169,11 +192,18 @@ impl Log for Logger {
 pub fn init(app: &str, repo: &str, version: &str, incidents: bool) {
     let path = log_path(app);
     // A file left big by a previous run is rotated now
-    if fs::metadata(&path).map(|m| m.len() > FILE_MAX).unwrap_or(false) {
+    if fs::metadata(&path)
+        .map(|m| m.len() > FILE_MAX)
+        .unwrap_or(false)
+    {
         let _ = fs::rename(&path, path.with_extension("log.1"));
     }
     let file = open(&path);
-    let written = file.as_ref().and_then(|f| f.metadata().ok()).map(|m| m.len()).unwrap_or(0);
+    let written = file
+        .as_ref()
+        .and_then(|f| f.metadata().ok())
+        .map(|m| m.len())
+        .unwrap_or(0);
     let _ = STATE.set(Mutex::new(State {
         ring: Ring::default(),
         file,
@@ -209,13 +239,22 @@ const INCIDENTS_PER_RUN: usize = 3;
 const DAY: u64 = 24 * 3600;
 
 fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Signature of a problem: its kind and its first line with the digits (lines, addresses, counters) levelled, so that the same
 /// problem has the same signature on every machine and every run. FNV-1a, 16 hex digits.
 pub fn signature(kind: &str, message: &str) -> String {
-    let first: String = message.lines().next().unwrap_or("").chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+    let first: String = message
+        .lines()
+        .next()
+        .unwrap_or("")
+        .chars()
+        .map(|c| if c.is_ascii_digit() { '0' } else { c })
+        .collect();
     let mut hash: u64 = 0xcbf29ce484222325;
     for b in kind.bytes().chain([0]).chain(first.bytes()) {
         hash ^= u64::from(b);
@@ -233,7 +272,12 @@ fn incidents_dir() -> PathBuf {
 fn system_line() -> String {
     let os = fs::read_to_string("/etc/os-release")
         .ok()
-        .and_then(|t| t.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=").map(|v| v.trim_matches('"').to_string())))
+        .and_then(|t| {
+            t.lines().find_map(|l| {
+                l.strip_prefix("PRETTY_NAME=")
+                    .map(|v| v.trim_matches('"').to_string())
+            })
+        })
         .unwrap_or_else(|| "Linux".into());
     let kernel = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
     format!("{os}, kernel {}", kernel.trim())
@@ -254,23 +298,43 @@ pub fn incident(kind: &str, message: &str, manual: bool) -> Option<String> {
     let dir = incidents_dir();
     if !manual
         && fs::read_dir(&dir).into_iter().flatten().flatten().any(|e| {
-            fs::read_to_string(e.path()).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).is_some_and(|v| {
-                v["signature"] == sig.as_str() && now().saturating_sub(v["when"].as_u64().unwrap_or(0)) < DAY && v["state"] != "ignored"
-            })
+            fs::read_to_string(e.path())
+                .ok()
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                .is_some_and(|v| {
+                    v["signature"] == sig.as_str()
+                        && now().saturating_sub(v["when"].as_u64().unwrap_or(0)) < DAY
+                        && v["state"] != "ignored"
+                })
         })
     {
         return None;
     }
     state.emitted.push(sig.clone());
     let id = format!("{}-{}-{}", state.app, now(), &sig[..8]);
-    let log: Vec<String> = state.ring.since(0).1.into_iter().rev().take(200).map(|(_, t)| t).collect::<Vec<_>>().into_iter().rev().collect();
+    let log: Vec<String> = state
+        .ring
+        .since(0)
+        .1
+        .into_iter()
+        .rev()
+        .take(200)
+        .map(|(_, t)| t)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
     let record = serde_json::json!({
         "id": id, "app": state.app, "repo": state.repo, "version": state.version, "kind": kind, "signature": sig,
         "message": message, "when": now(), "state": "new", "system": system_line(), "log": log,
     });
     drop(state);
     fs::create_dir_all(&dir).ok()?;
-    fs::write(dir.join(format!("{id}.json")), serde_json::to_string_pretty(&record).ok()?).ok()?;
+    fs::write(
+        dir.join(format!("{id}.json")),
+        serde_json::to_string_pretty(&record).ok()?,
+    )
+    .ok()?;
     // The user is warned (or Lia asked, for a report the user asked for) by a separate process: this one may be dying
     let verb = if manual { "ask" } else { "notify" };
     let _ = std::process::Command::new("fili-incident")
@@ -286,9 +350,17 @@ pub fn incident(kind: &str, message: &str, manual: bool) -> Option<String> {
 fn is_bug(level: u8, message: &str) -> bool {
     level == ERROR
         || (level == WARN
-            && ["TypeError", "ReferenceError", "is not defined", "Cannot read property", "Cannot call method", "Unable to assign", "Binding loop detected"]
-                .iter()
-                .any(|p| message.contains(p)))
+            && [
+                "TypeError",
+                "ReferenceError",
+                "is not defined",
+                "Cannot read property",
+                "Cannot call method",
+                "Unable to assign",
+                "Binding loop detected",
+            ]
+            .iter()
+            .any(|p| message.contains(p)))
 }
 
 // Qt has no Rust API to install a message handler (cxx-qt-lib only formats messages), so the function is declared here by its
@@ -370,7 +442,10 @@ mod tests {
         let a = signature("qml", "Main.qml:12:5: TypeError at 0x7f1234\nmore");
         let b = signature("qml", "Main.qml:99:1: TypeError at 0x7f9999\nother");
         assert_eq!(a, b);
-        assert_ne!(a, signature("panic", "Main.qml:12:5: TypeError at 0x7f1234"));
+        assert_ne!(
+            a,
+            signature("panic", "Main.qml:12:5: TypeError at 0x7f1234")
+        );
         assert_ne!(a, signature("qml", "Main.qml:12:5: ReferenceError"));
         assert_eq!(a.len(), 16);
     }
@@ -378,14 +453,24 @@ mod tests {
     #[test]
     fn only_bugs_make_an_incident() {
         assert!(is_bug(ERROR, "anything critical"));
-        assert!(is_bug(WARN, "QML Rectangle: Binding loop detected for property \"info\""));
-        assert!(is_bug(WARN, "TypeError: Cannot read property 'x' of undefined"));
+        assert!(is_bug(
+            WARN,
+            "QML Rectangle: Binding loop detected for property \"info\""
+        ));
+        assert!(is_bug(
+            WARN,
+            "TypeError: Cannot read property 'x' of undefined"
+        ));
         assert!(!is_bug(WARN, "QML Image: Cannot open: file:///x.png"));
         assert!(!is_bug(INFO, "TypeError in a console.log"));
     }
 
     #[test]
     fn levels_have_names_of_one_width() {
-        assert!([DEBUG, INFO, WARN, ERROR].iter().all(|l| level_name(*l).len() == 5));
+        assert!(
+            [DEBUG, INFO, WARN, ERROR]
+                .iter()
+                .all(|l| level_name(*l).len() == 5)
+        );
     }
 }

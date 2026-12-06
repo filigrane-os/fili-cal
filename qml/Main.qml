@@ -237,6 +237,39 @@ ApplicationWindow {
         return wk + (a.getMonth() === b.getMonth() ? a.getDate() + " – " + b.getDate() + " " + L.monthName(b.getMonth(), Locale.LongFormat) + " " + b.getFullYear()
             : a.getDate() + " " + L.monthName(a.getMonth(), Locale.ShortFormat) + " – " + b.getDate() + " " + L.monthName(b.getMonth(), Locale.ShortFormat) + " " + b.getFullYear());
     }
+    // What the window shows, for the Print panel: a month as a table of days, any other view as a list of days
+    function printView() {
+        const L = Qt.locale(), evs = win.events;
+        const clock = d => Qt.formatTime(d, "hh:mm");
+        const line = ev => (ev.allDay ? "" : clock(tools.start(ev)) + " ") + (ev.title || "");
+        const first = tools.day(rangeStart), last = tools.day(rangeEnd);
+        const view = { title: periodTitle, mode: viewMode === "month" ? "month" : "list", empty: Fili.tr("Nothing planned") };
+        if (viewMode === "month") {
+            view.weekdays = [];
+            for (let i = 0; i < 7; i++)
+                view.weekdays.push(L.dayName((firstDay + i) % 7, Locale.ShortFormat));
+            view.weeks = [];
+            for (let w = 0; w < 6; w++) {
+                const row = [];
+                for (let i = 0; i < 7; i++) {
+                    const d = tools.addDays(first, w * 7 + i);
+                    row.push({ day: d.getDate(), other: d.getMonth() !== anchor.getMonth(), items: evs.filter(ev => tools.onDay(ev, d)).map(line) });
+                }
+                view.weeks.push(row);
+            }
+        } else {
+            view.groups = [];
+            for (let d = first; d < last; d = tools.addDays(d, 1)) {
+                const items = evs.filter(ev => tools.onDay(ev, d)).map(ev => ({
+                    time: ev.allDay ? Fili.tr("All day") : clock(tools.start(ev)) + (ev.end ? " – " + clock(tools.end(ev)) : ""),
+                    title: ev.title || "", place: ev.place || "", calendar: ev.calendar || ""
+                }));
+                if (items.length > 0)
+                    view.groups.push({ heading: L.dayName(d.getDay(), Locale.LongFormat) + " " + d.getDate() + " " + L.monthName(d.getMonth(), Locale.LongFormat) + " " + d.getFullYear(), items: items });
+            }
+        }
+        Fili.printView(JSON.stringify(view));
+    }
     function step(n) {
         anchor = viewMode === "year" ? tools.addMonths(anchor, 12 * n) : viewMode === "month" ? tools.addMonths(anchor, n) : tools.addDays(anchor, n * (viewMode === "week" ? 7 : viewMode === "list" ? 14 : 1));
     }
@@ -362,6 +395,7 @@ ApplicationWindow {
         // A new event proposed by another program (fili-cal --new JSON): the editor, filled, not saved
         "new-from": { on: () => true, run: rest => { win.propose(rest); win.raise(); } },
         "export": { on: () => !win.typing, run: () => exportDialog.start() },
+        "print": { on: () => !win.typing, run: () => win.printView() },
         "add-account": { on: () => !win.typing, run: () => accountDialog.start() },
         "new-calendar": { on: () => !win.typing, run: () => calendarDialog.create() },
         "quick-add": { on: () => !win.typing, run: () => quick.start() },
@@ -440,6 +474,7 @@ ApplicationWindow {
     Shortcut { sequence: "Return"; enabled: !win.typing; onActivated: win.selected ? editor.edit(win.selected) : win.newEvent() }
     Shortcut { sequence: "Ctrl+F"; onActivated: win.runAction("search") }
     Shortcut { sequence: "Ctrl+I"; enabled: !win.typing; onActivated: win.runAction("import") }
+    Shortcut { sequence: "Ctrl+P"; enabled: !win.typing; onActivated: win.runAction("print") }
     Shortcut { sequence: "Ctrl+E"; enabled: !win.typing; onActivated: win.runAction("export") }
     Shortcut { sequence: "Ctrl+R"; enabled: !win.typing; onActivated: win.runAction("refresh-calendars") }
     Shortcut { sequence: "Ctrl+Alt+N"; enabled: !win.typing; onActivated: win.runAction("new-calendar") }

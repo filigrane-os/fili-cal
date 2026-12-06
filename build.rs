@@ -7,10 +7,15 @@ fn main() {
         println!("cargo::rustc-env=FILI_UI_THEME_QML={p}");
     }
     // Version of the About card: tag or commit of the repository (absent outside a repository)
-    if let Ok(o) = std::process::Command::new("git").args(["describe", "--tags", "--always", "--dirty"]).output()
+    if let Ok(o) = std::process::Command::new("git")
+        .args(["describe", "--tags", "--always", "--dirty"])
+        .output()
         && o.status.success()
     {
-        println!("cargo:rustc-env=FILI_CAL_GIT={}", String::from_utf8_lossy(&o.stdout).trim());
+        println!(
+            "cargo:rustc-env=FILI_CAL_GIT={}",
+            String::from_utf8_lossy(&o.stdout).trim()
+        );
     }
     CxxQtBuilder::new_qml_module(
         QmlModule::new("Fili.Agenda")
