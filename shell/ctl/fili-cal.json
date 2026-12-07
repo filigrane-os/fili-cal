@@ -143,6 +143,10 @@
       "keys": "Ctrl+V"
     },
     {
+      "name": "share-event",
+      "label": "Share Event…"
+    },
+    {
       "name": "duplicate-event",
       "label": "Duplicate",
       "keys": "Ctrl+D"

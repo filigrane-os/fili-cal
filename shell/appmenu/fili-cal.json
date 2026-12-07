@@ -121,6 +121,10 @@
      "keys": "Ctrl+C"
     },
     {
+      "label": "Share Event…",
+      "exec": "fili-cal ctl --pid %pid action share-event"
+    },
+    {
      "label": "Paste",
      "exec": "fili-cal ctl --pid %pid action paste-event",
      "keys": "Ctrl+V"
