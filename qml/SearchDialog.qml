@@ -57,6 +57,7 @@ FiliDialog {
             model: dlg.results
             currentIndex: dlg.index
             boundsBehavior: Flickable.StopAtBounds
+            KineticScroll {}
             delegate: Item {
                 id: row
                 required property var modelData
@@ -86,6 +87,7 @@ FiliDialog {
                 Accessible.name: row.modelData.title
             }
         }
+        FiliScrollBar { flick: list; anchors { top: list.top; bottom: list.bottom; right: list.right } }
         Text {
             visible: dlg.results.length === 0
             anchors.centerIn: parent
