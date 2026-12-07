@@ -356,26 +356,32 @@ FiliDialog {
             HoverHandler { cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
         }
         // The notes can be long (the text of a Teams invitation): a window of their own
-        Flickable {
+        Item {
             visible: ed.notesShown !== ""
             width: parent.width
             height: Math.min(noteText.implicitHeight, 230)
-            contentHeight: noteText.implicitHeight
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            Text {
-                id: noteText
-                width: parent.width
-                wrapMode: Text.Wrap
-                textFormat: Text.StyledText
-                linkColor: FiliTheme.accentColor
-                text: ed.linked(ed.notesShown)
-                onLinkActivated: link => ed.openLink(link)
-                font.family: FiliTheme.font
-                font.pixelSize: FiliTheme.size
-                color: FiliTheme.textSecondary
-                HoverHandler { cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
+            Flickable {
+                id: noteView
+                anchors.fill: parent
+                contentHeight: noteText.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                KineticScroll {}
+                Text {
+                    id: noteText
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    textFormat: Text.StyledText
+                    linkColor: FiliTheme.accentColor
+                    text: ed.linked(ed.notesShown)
+                    onLinkActivated: link => ed.openLink(link)
+                    font.family: FiliTheme.font
+                    font.pixelSize: FiliTheme.size
+                    color: FiliTheme.textSecondary
+                    HoverHandler { cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                }
             }
+            FiliScrollBar { flick: noteView; anchors { top: parent.top; bottom: parent.bottom; right: parent.right } }
         }
         Row {
             visible: ed.calendarName !== ""

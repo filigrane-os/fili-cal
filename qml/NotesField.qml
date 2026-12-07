@@ -26,6 +26,7 @@ Rectangle {
         contentWidth: width
         contentHeight: edit.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
+        KineticScroll {}
         // The cursor stays in sight while typing
         function follow() {
             const r = edit.cursorRectangle;
@@ -54,4 +55,5 @@ Rectangle {
             }
         }
     }
+    FiliScrollBar { flick: flick; anchors { top: flick.top; bottom: flick.bottom; right: parent.right } }
 }
