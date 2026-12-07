@@ -110,6 +110,11 @@ ApplicationWindow {
         if (selected && selected.id === ev.id)
             selected = null;
     }
+    function shareEvent(ev) {
+        const file = cal.shareFile(ev.id);
+        if (file !== "")
+            shareSheet.open([file]);
+    }
     // Moves the day the user is on (the selected day of the month, the day of the week)
     function moveDay(n) { anchor = tools.addDays(anchor, n); }
     // The menu of a right click
@@ -124,6 +129,7 @@ ApplicationWindow {
             { id: "edit", label: ev.readonly ? Fili.tr("Open") : Fili.tr("Edit…") },
             { id: "duplicate", label: Fili.tr("Duplicate") },
             { id: "copy", label: Fili.tr("Copy"), hint: "Ctrl+C" },
+            ...(Fili.shareAvailable() ? [{ id: "share", label: Fili.tr("Share…") }] : []),
             ...(ev.allDay && !ev.readonly ? [{ id: "done", label: ev.done ? Fili.tr("Mark as not done") : Fili.tr("Mark as done") }] : []),
             { separator: true },
             { id: "delete", label: ev.series ? Fili.tr("Delete this occurrence") : Fili.tr("Delete"), enabled: !ev.readonly, danger: true, hint: "Del" },
@@ -384,6 +390,7 @@ ApplicationWindow {
         "lengthen": { on: () => !win.typing && win.selected !== null && !win.selected.allDay && win.selected.end !== null, run: () => win.moveSelected(0, 15) },
         "copy-event": { on: () => !win.typing && win.selected !== null, run: () => win.copyEvent(win.selected) },
         "paste-event": { on: () => !win.typing && win.clip !== null, run: () => win.pasteAt(win.anchor) },
+        "share-event": { on: () => !win.typing && win.selected !== null && Fili.shareAvailable(), run: () => win.shareEvent(win.selected) },
         "duplicate-event": { on: () => !win.typing && win.selected !== null, run: () => win.duplicateEvent(win.selected) },
         "toggle-done": { on: () => !win.typing && win.selected !== null && win.selected.allDay && !win.selected.readonly, run: () => win.toggleDone(win.selected) },
         "delete-event": { on: () => !win.typing && win.selected !== null && !win.selected.readonly, run: () => win.deleteEvent(win.selected, false) },
@@ -1029,6 +1036,7 @@ ApplicationWindow {
             onImported: (source, calendar) => { cal.importSource(source, calendar); soon.refresh(); }
             onAnswered: (source, answer, calendar) => { cal.replyInvite(source, answer, calendar); soon.refresh(); }
         }
+        FiliShareSheet { id: shareSheet }
         ExportDialog {
             id: exportDialog
             calendars: win.calendars
@@ -1042,6 +1050,7 @@ ApplicationWindow {
                 else if (id === "edit" && ev) editor.edit(ev, true);
                 else if (id === "duplicate" && ev) win.duplicateEvent(ev);
                 else if (id === "copy" && ev) win.copyEvent(ev);
+                else if (id === "share" && ev) win.shareEvent(ev);
                 else if (id === "done" && ev) win.toggleDone(ev);
                 else if (id === "delete" && ev) win.deleteEvent(ev, false);
                 else if (id === "delete-series" && ev) win.deleteEvent(ev, true);

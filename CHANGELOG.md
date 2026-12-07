@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- Share…: send an event as an .ics file to an application (Facteur, Conversations), by Bluetooth or LocalSend.
+
 ## 0.6.0
 
 - A Minimize button in the header (fili-ui 0.24.0): the window is put aside in the taskbar and comes back to its place (`fili-window`).

@@ -94,6 +94,25 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "reportProblem"]
         fn report_problem(self: &Fili, text: &QString) -> QString;
+        // The Share sheet of the kit (docs/host-contract.md): `fili_ui::share` runs `fili-share`
+        #[qinvokable]
+        #[cxx_name = "shareAvailable"]
+        fn share_available(self: &Fili) -> bool;
+        #[qinvokable]
+        #[cxx_name = "shareProtocols"]
+        fn share_protocols(self: Pin<&mut Fili>);
+        #[qsignal]
+        #[cxx_name = "shareProtocolsReady"]
+        fn share_protocols_ready(self: Pin<&mut Fili>, json: &QString);
+        #[qinvokable]
+        #[cxx_name = "sharePeers"]
+        fn share_peers(self: Pin<&mut Fili>, proto: &QString, tag: &QString);
+        #[qsignal]
+        #[cxx_name = "sharePeersReady"]
+        fn share_peers_ready(self: Pin<&mut Fili>, proto: &QString, tag: &QString, json: &QString);
+        #[qinvokable]
+        #[cxx_name = "shareSend"]
+        fn share_send(self: &Fili, proto: &QString, id: &QString, name: &QString, paths: &QString);
         // Opens the options file in the default editor
         #[qinvokable]
         #[cxx_name = "openSettings"]
@@ -176,6 +195,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "printView"]
         fn print_view(self: Pin<&mut Agenda>, json: &QString);
+        // The event as an .ics file for the Share sheet: its path, empty on failure
+        #[qinvokable]
+        #[cxx_name = "shareFile"]
+        fn share_file(self: Pin<&mut Agenda>, id: &QString) -> QString;
         // Writes the events of a calendar (slug, "all" = every one) to a file or into a folder; false when it failed
         #[qinvokable]
         #[cxx_name = "exportTo"]
@@ -560,6 +583,33 @@ impl qobject::Fili {
         QString::from(&crate::logs::incident("manual", &message, true).unwrap_or_default())
     }
 
+    pub fn share_available(&self) -> bool {
+        fili_ui::share::available()
+    }
+
+    pub fn share_protocols(self: Pin<&mut Self>) {
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let json = fili_ui::share::protocols();
+            let _ = qt.queue(move |mut f| f.as_mut().share_protocols_ready(&QString::from(&json)));
+        });
+    }
+
+    pub fn share_peers(self: Pin<&mut Self>, proto: &QString, tag: &QString) {
+        let (proto, tag) = (proto.to_string(), tag.to_string());
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let json = fili_ui::share::peers(&proto);
+            let _ = qt.queue(move |mut f| {
+                f.as_mut().share_peers_ready(&QString::from(&proto), &QString::from(&tag), &QString::from(&json))
+            });
+        });
+    }
+
+    pub fn share_send(&self, proto: &QString, id: &QString, name: &QString, paths: &QString) {
+        fili_ui::share::send(&proto.to_string(), &id.to_string(), &name.to_string(), &paths.to_string());
+    }
+
     pub fn open_settings(&self) {
         crate::settings::ensure_file();
         let _ = std::process::Command::new("xdg-open")
@@ -844,6 +894,25 @@ impl qobject::Agenda {
         })();
         if let Err(e) = result {
             self.as_mut().fail(i18n::trf("Not printed: %1", &[&e]));
+        }
+    }
+
+    pub fn share_file(mut self: Pin<&mut Self>, id: &QString) -> QString {
+        let id = id.to_string();
+        let made = cli::load_all()
+            .into_iter()
+            .find(|(i, _)| *i == id)
+            .ok_or_else(|| format!("no such event: {id}"))
+            .and_then(|(_, e)| {
+                fili_ui::share::draft("fili-cal", &e.summary, "ics", &crate::ics::to_ics(&e))
+                    .map_err(|e| e.to_string())
+            });
+        match made {
+            Ok(file) => QString::from(&file.to_string_lossy().into_owned()),
+            Err(e) => {
+                self.as_mut().fail(e);
+                QString::default()
+            }
         }
     }
 
