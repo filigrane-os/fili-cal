@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- A Minimize button in the header (fili-ui 0.24.0): the window is put aside in the taskbar and comes back to its place (`fili-window`).
+
 ## 0.5.0
 
 - Print: File > Print… (Ctrl+P) prints the view shown (month table or agenda list)
