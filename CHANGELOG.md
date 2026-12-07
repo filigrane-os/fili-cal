@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- The search results and the notes of an event scroll like the other lists, with the same scroll bar.
+
 ## 0.7.0
 
 - Share…: send an event as an .ics file to an application (Facteur, Conversations), by Bluetooth or LocalSend.
