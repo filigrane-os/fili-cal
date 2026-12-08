@@ -1,5 +1,7 @@
 # Agenda (fili-cal)
 
+<p align="center"><img src="docs/screenshot.png" alt="Agenda: the week view with events and reminders" width="820"></p>
+
 The calendar and the reminders of [Filigrane](https://github.com/filigrane-os/filigrane), in one list: a reminder is an event
 with an alert at its start. A Qt Quick window in the style of iCal, a little more modern.
 
