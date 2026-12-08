@@ -1,10 +1,35 @@
 # Agenda (fili-cal)
 
 The calendar and the reminders of [Filigrane](https://github.com/filigrane-os/filigrane), in one list: a reminder is an event
-with an alert at its start. A Qt Quick window in the style of iCal, a little more modern: day, week, month, year and list views,
-a small month and what comes next in the sidebar, a one-line "quick add" (`tomorrow 14:30 Dentist`, `+30m Take the bread out`),
-drag to create, move and resize, search, undo, several calendars with the colours of the theme, alerts with Snooze and Open.
+with an alert at its start. A Qt Quick window in the style of iCal, a little more modern.
 
+## Features
+
+**Views and navigation**
+- Day, week, month, year and list views; week numbers, work week, "+n more" in a full day.
+- Sidebar with a small month and what comes next; it folds to a rail (Ctrl+B, by itself below 900 px).
+- Search.
+
+**Writing events**
+- One-line quick add (`tomorrow 14:30 Dentist`, `+30m Take the bread out`).
+- Drag to create, move and resize (Alt copies, Esc cancels), also in the month view and over several days.
+- Move, shorten, lengthen and select from the keyboard; copy, paste, duplicate, mark done, delete; undo and redo.
+- A card to read an event, a form to edit it: repeat rules, time zone, several alerts, attachments, guests suggested from the
+  address book, notes of several lines with links, place suggestions.
+- Several calendars, in the colours of the theme.
+
+**Alerts and meetings**
+- Notifications with Snooze (10 minutes or 1 hour), Open and Join; alerts missed during a suspend are grouped.
+- Travel time before an event; the hour of the alert of an all-day event.
+- Join button for Teams, Meet, Zoom and Webex links (Ctrl+J, `fili-cal join`).
+
+**With the other applications**
+- Print a view (through Épreuve), Share an event (Facteur, Conversations, Bluetooth, LocalSend).
+- Invitations received in Facteur are answered with Accept, Maybe or Decline; "Add to Agenda" from a message.
+- Birthdays of Rolodex as a calendar; dates of Carnet notes as events; the clock of the fili-bar shows what comes next with
+  Join.
+
+**Files, accounts, scripts**
 - Events are iCalendar files, one folder per calendar in `~/.local/share/filigrane/calendar/` (one `.ics` each): readable by any
   calendar program. Recurrence rules (`BYDAY`, `BYSETPOS`…), time zones, several alarms and the properties Agenda does not use are
   read and written back without loss.
@@ -21,6 +46,24 @@ drag to create, move and resize, search, undo, several calendars with the colour
   `photon.komoot.io` by default). A line under the field says so, and the compass button next to it turns this off
   (`place_suggestions = false`); `place_search` points to another server, or `"none"`. Nothing else is sent anywhere except the
   calendars you subscribe to or connect.
+- `fili-cal --new JSON`, `--goto DATE`, `--view NAME` open the window where you want it.
+- Settings of `[agenda]`: first day of the week, 12 or 24 hours, default length and alert, first hour shown, work week, week
+  numbers, travel time, place suggestions and their server.
+
+## On the Filigrane desktop
+
+- The whole menu of the window, shortcuts included, in the global menu of the fili-bar.
+- **`ctl`**: `fili-cal ctl …` drives the open window with named commands, listed in `shell/ctl/` (`fili-api show fili-cal`) and
+  checked against the code by the CI. Scripts and the assistant call a command by its name instead of reading screenshots or
+  simulating keystrokes: faster, more reliable, and far fewer tokens.
+- **Lia** (optional): the button of the header, "Ask Lia…" in the menu or Mod+Ctrl+Y opens a session scoped to this
+  application, which already knows its commands.
+- Named themes, light, dark and accent followed live; header and status bar can be hidden; window buttons, window actions
+  panel and Minimize.
+- Debug panel (Ctrl+Shift+L) and log; a real bug becomes an incident (nothing is reported without your agreement).
+- About card, French translation, optional settings in `~/.config/filigrane/fili-cal.toml`.
+
+## Build
 
 ```
 make dev && make run        # fast build, QML read from the sources
