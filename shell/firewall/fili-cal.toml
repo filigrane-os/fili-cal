@@ -1,0 +1,3 @@
+allow = "all"
+why = "Syncs your calendars (CalDAV) and the calendars you subscribe to."
+why_fr = "Synchronise vos agendas (CalDAV) et les agendas auxquels vous êtes abonné."
