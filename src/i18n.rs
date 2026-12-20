@@ -98,7 +98,7 @@ fn parse(text: &str) -> HashMap<String, String> {
 }
 
 pub fn tr(s: &str) -> &str {
-    catalog().get(s).map(String::as_str).unwrap_or(s)
+    catalog().get(s).map_or(s, String::as_str)
 }
 
 // Translated text with %1, %2... replaced by the arguments
@@ -116,15 +116,6 @@ pub fn trf(s: &str, args: &[&dyn Display]) -> String {
         }
     }
     out
-}
-
-// Number with d decimals and the separator of the language (key "@decimal" of the catalog)
-pub fn num(v: f64, d: usize) -> String {
-    let s = format!("{v:.d$}");
-    match catalog().get("@decimal") {
-        Some(sep) => s.replacen('.', sep, 1),
-        None => s,
-    }
 }
 
 // XDG data directories: $XDG_DATA_HOME (default ~/.local/share), then $XDG_DATA_DIRS (default /usr/local/share:/usr/share)

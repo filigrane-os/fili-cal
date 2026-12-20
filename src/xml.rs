@@ -1,4 +1,4 @@
-//! Just enough XML to read the answers of a CalDAV server (WebDAV `multistatus`): elements are found by their local name, the
+//! Just enough XML to read the answers of a `CalDAV` server (`WebDAV` `multistatus`): elements are found by their local name, the
 //! prefix (`d:`, `D:`, `ns0:`, none) is ignored, and the text of an element is unescaped. Not a general parser: no
 //! validation, no DTD, comments and processing instructions are skipped.
 
@@ -111,15 +111,12 @@ pub fn text(inner: &str) -> String {
     while let Some(i) = rest.find("<![CDATA[") {
         out.push_str(&unescape(&rest[..i]));
         let body = &rest[i + 9..];
-        match body.find("]]>") {
-            Some(e) => {
-                out.push_str(&body[..e]);
-                rest = &body[e + 3..];
-            }
-            None => {
-                out.push_str(body);
-                rest = "";
-            }
+        if let Some(e) = body.find("]]>") {
+            out.push_str(&body[..e]);
+            rest = &body[e + 3..];
+        } else {
+            out.push_str(body);
+            rest = "";
         }
     }
     out.push_str(&unescape(rest));

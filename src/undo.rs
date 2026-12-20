@@ -79,7 +79,7 @@ pub fn commit(label: &str) {
     }
 }
 
-fn put(cal: &str, id: &str, text: &Option<String>) -> Result<(), String> {
+fn put(cal: &str, id: &str, text: Option<&str>) -> Result<(), String> {
     let p = cli::path_in(cal, id)?;
     match text {
         Some(t) => {
@@ -111,7 +111,7 @@ fn apply(tx: &Value, key: &str, reverse: bool) -> Result<(), String> {
         put(
             c["cal"].as_str().unwrap_or(""),
             c["id"].as_str().unwrap_or(""),
-            &c[key].as_str().map(str::to_string),
+            c[key].as_str(),
         )?;
     }
     Ok(())
@@ -155,6 +155,8 @@ pub fn state() -> (bool, bool, String) {
 }
 
 #[cfg(test)]
+// The tests point the program at a temporary store through the environment (set_var), one at a time
+#[allow(unsafe_code)]
 mod tests {
     use super::*;
 

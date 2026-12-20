@@ -145,7 +145,7 @@ pub fn parse_entry(text: &str, lang: &str) -> Option<Entry> {
             "Exec" => exec = Some(v.trim().to_string()),
             "Hidden" if v.trim() == "true" => return None,
             k if !lang.is_empty() && k == format!("Name[{lang}]") => {
-                local = Some(v.trim().to_string())
+                local = Some(v.trim().to_string());
             }
             _ => {}
         }
@@ -235,7 +235,9 @@ pub fn opener_name(e: &Event) -> String {
         return String::new();
     };
     let entry = {
-        let mut c = cache().lock().unwrap_or_else(|p| p.into_inner());
+        let mut c = cache()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         c.entry(s.app.clone())
             .or_insert_with(|| entry_of(&s.app))
             .clone()
@@ -269,6 +271,8 @@ pub fn open(e: &Event) -> Result<(), String> {
 }
 
 #[cfg(test)]
+// The tests point the program at a temporary store through the environment (set_var), one at a time
+#[allow(unsafe_code)]
 mod tests {
     use super::*;
 
@@ -370,7 +374,7 @@ mod tests {
     fn finds_the_entry_in_the_data_folders_and_opens_with_it() {
         let _g = crate::cli::STORE_LOCK
             .lock()
-            .unwrap_or_else(|p| p.into_inner());
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let dir = std::env::temp_dir().join(format!("fili-cal-source-{}", std::process::id()));
         let apps = dir.join("share/applications");
         std::fs::create_dir_all(&apps).unwrap();
@@ -411,6 +415,7 @@ mod tests {
             ""
         );
         assert!(open(&ev_with("X-FILI-SOURCE;X-FILI-APP=fili-not-installed:/a")).is_err());
+        // SAFETY: as above, still under STORE_LOCK
         unsafe {
             match old {
                 Some(v) => std::env::set_var("XDG_DATA_HOME", v),

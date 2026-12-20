@@ -145,6 +145,7 @@ pub fn search_json(query: &str) -> String {
 }
 
 /// The fields of the JSON replace those of the event
+#[allow(clippy::too_many_lines)] // one branch per field the window can change
 fn apply(e: &mut Event, v: &Value) -> Result<(), String> {
     let text = |k: &str| v.get(k).and_then(Value::as_str);
     if let Some(t) = text("title") {
@@ -378,11 +379,17 @@ pub fn parse_quick(text: &str) -> String {
 }
 
 #[cfg(test)]
+// The tests point the program at a temporary store through the environment (set_var), one at a time
+#[allow(unsafe_code)]
 mod tests {
     use super::*;
 
     #[test]
     fn quick_reads_a_date_then_a_title() {
+        let _turn = crate::cli::STORE_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // SAFETY: the tests that change the environment take turns (STORE_LOCK); the cli tests set another FILI_CAL_NOW
         unsafe { std::env::set_var("FILI_CAL_NOW", "2026-11-25T10:00") };
         let v: Value = serde_json::from_str(&parse_quick("demain à 9h Appeler la banque")).unwrap();
         assert_eq!(

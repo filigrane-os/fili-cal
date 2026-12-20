@@ -3,6 +3,7 @@
 //! across daylight saving time; the views get the times converted to the system zone (see `zone`). A reminder is an event
 //! with an alarm at its start. What this program does not understand in a file (rule parts, properties) is kept and written back.
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Weekday};
+use std::fmt::Write as _;
 
 use crate::zone;
 
@@ -59,19 +60,19 @@ impl Rule {
                 && self.by_monthday == [i32::try_from(start.day()).unwrap_or(0)]);
         let month_ok = self.by_month.is_empty()
             || (self.freq == Freq::Yearly && self.by_month == [start.month()]);
-        !(day_ok && monthday_ok && month_ok) || !self.by_setpos.is_empty() || !self.extra.is_empty()
+        !(day_ok && monthday_ok && month_ok && self.by_setpos.is_empty() && self.extra.is_empty())
     }
     /// The text of the RRULE property
     pub fn text(&self, all_day: bool) -> String {
         let mut s = format!("FREQ={};INTERVAL={}", self.freq.name(), self.interval);
         if let Some(c) = self.count {
-            s += &format!(";COUNT={c}");
+            let _ = write!(s, ";COUNT={c}");
         }
         if let Some(u) = self.until {
-            s += &if all_day {
-                format!(";UNTIL={}", u.format("%Y%m%d"))
+            let _ = if all_day {
+                write!(s, ";UNTIL={}", u.format("%Y%m%d"))
             } else {
-                format!(";UNTIL={}", fmt_dt(u))
+                write!(s, ";UNTIL={}", fmt_dt(u))
             };
         }
         if !self.by_day.is_empty() {
@@ -86,7 +87,7 @@ impl Rule {
                     }
                 })
                 .collect();
-            s += &format!(";BYDAY={}", days.join(","));
+            let _ = write!(s, ";BYDAY={}", days.join(","));
         }
         let list = |name: &str, v: &[i64]| {
             if v.is_empty() {
@@ -123,10 +124,10 @@ impl Rule {
                 .collect::<Vec<_>>(),
         );
         if self.wkst != Weekday::Mon {
-            s += &format!(";WKST={}", weekday_code(self.wkst));
+            let _ = write!(s, ";WKST={}", weekday_code(self.wkst));
         }
         for x in &self.extra {
-            s += &format!(";{x}");
+            let _ = write!(s, ";{x}");
         }
         s
     }
@@ -300,7 +301,7 @@ impl Event {
                     .find_map(|p| {
                         p.to_uppercase()
                             .strip_prefix("PARTSTAT=")
-                            .map(|v| v.to_lowercase())
+                            .map(str::to_lowercase)
                     })
                     .unwrap_or_else(|| "needs-action".into());
                 (!email.is_empty()).then_some(Guest {
@@ -361,6 +362,7 @@ impl Event {
         }
     }
     /// A time shown by the views as a wall time of the zone of the event
+    #[allow(clippy::wrong_self_convention)] // the inverse of `to_display`: it needs the zone of the event
     pub fn from_display(&self, shown: NaiveDateTime) -> NaiveDateTime {
         if self.all_day {
             shown
@@ -445,6 +447,7 @@ fn fold(line: &str) -> String {
 fn fmt_dt(d: NaiveDateTime) -> String {
     d.format("%Y%m%dT%H%M%S").to_string()
 }
+#[allow(clippy::many_single_char_names)] // d, h, m, s: the fields of an iCalendar duration
 fn fmt_trigger(secs: i64) -> String {
     let (sign, n) = if secs > 0 { ("-", secs) } else { ("", -secs) };
     if n == 0 {
@@ -453,13 +456,13 @@ fn fmt_trigger(secs: i64) -> String {
     let (d, h, m, s) = (n / 86400, n % 86400 / 3600, n % 3600 / 60, n % 60);
     let mut t = String::new();
     if h > 0 {
-        t += &format!("{h}H");
+        let _ = write!(t, "{h}H");
     }
     if m > 0 {
-        t += &format!("{m}M");
+        let _ = write!(t, "{m}M");
     }
     if s > 0 {
-        t += &format!("{s}S");
+        let _ = write!(t, "{s}S");
     }
     format!(
         "{sign}P{}{}",
@@ -579,7 +582,7 @@ fn parse_trigger(v: &str) -> Option<i64> {
         let n: i64 = num.parse().ok()?;
         num.clear();
         total += n * match c {
-            'W' => 604800,
+            'W' => 604_800,
             'D' => 86400,
             'H' => 3600,
             'M' => 60,
@@ -629,7 +632,7 @@ fn parse_rule(
                 r.by_month = ints(val)?
                     .into_iter()
                     .filter_map(|n| u32::try_from(n).ok())
-                    .collect()
+                    .collect();
             }
             "BYSETPOS" => r.by_setpos = ints(val)?,
             "WKST" => r.wkst = parse_weekday(val)?,
@@ -840,7 +843,7 @@ pub fn parse_ics(text: &str) -> Vec<Event> {
             ("DURATION", Some((_, p))) => p.duration = parse_trigger(value).map(|s| -s),
             ("RRULE", Some((_, p))) => p.rrule = Some(value.to_string()),
             ("RECURRENCE-ID", Some((_, p))) => {
-                p.recurrence_id = parse_dt(name, value).map(|(d, _, tz)| (d, tz))
+                p.recurrence_id = parse_dt(name, value).map(|(d, _, tz)| (d, tz));
             }
             ("EXDATE", Some((_, p))) => p.exdates.extend(
                 value
@@ -856,7 +859,7 @@ pub fn parse_ics(text: &str) -> Vec<Event> {
             (other, Some((e, _)))
                 if !KNOWN.contains(&other) && other != "BEGIN" && other != "END" =>
             {
-                e.extra.push(line.clone())
+                e.extra.push(line.clone());
             }
             _ => {}
         }
@@ -970,7 +973,7 @@ fn candidates(rule: &Rule, start: NaiveDate, period: NaiveDate) -> Vec<NaiveDate
     match rule.freq {
         Freq::Daily => days.push(period),
         Freq::Weekly => {
-            days.extend((0..7).filter_map(|i| period.checked_add_signed(Duration::days(i))))
+            days.extend((0..7).filter_map(|i| period.checked_add_signed(Duration::days(i))));
         }
         Freq::Monthly | Freq::Yearly => {
             let year_wide = rule.freq == Freq::Yearly

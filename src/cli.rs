@@ -25,7 +25,9 @@
 // notify-send), both for the tests.
 use std::{
     collections::hash_map::DefaultHasher,
-    env, fs,
+    env,
+    fmt::Write as _,
+    fs,
     hash::{Hash, Hasher},
     path::PathBuf,
     process::{Command, Stdio},
@@ -56,7 +58,10 @@ pub fn state() -> PathBuf {
 pub fn short_hash(s: &str) -> String {
     let mut h = DefaultHasher::new();
     s.hash(&mut h);
-    format!("{:08x}", h.finish() as u32)
+    // The low 32 bits of the hash: the ids already written depend on this truncation
+    #[allow(clippy::cast_possible_truncation)]
+    let short = h.finish() as u32;
+    format!("{short:08x}")
 }
 
 pub fn new_id() -> String {
@@ -177,8 +182,9 @@ pub fn scan() -> Scan {
         }
     }
     cache.retain(|k, _| seen.contains(k));
+    // Keys computed once per event (a zone conversion and a copy of the id), not at every comparison
     out.events
-        .sort_by_key(|(id, e)| (e.display_start(), id.clone()));
+        .sort_by_cached_key(|(id, e)| (e.display_start(), id.clone()));
     out.unreadable.sort();
     out
 }
@@ -269,7 +275,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
     while let Some(a) = it.next() {
         match a.strip_prefix("--") {
             Some(name @ ("reminder" | "tsv" | "json" | "undo" | "dry-run" | "print")) => {
-                o.flags.push(name.to_string())
+                o.flags.push(name.to_string());
             }
             Some("alarm") => o
                 .alarms
@@ -295,6 +301,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
 }
 
 /// Apply the options of add / edit to an event
+#[allow(clippy::too_many_lines)] // one branch per option of the command line
 fn apply(e: &mut Event, o: &Opts, now: NaiveDateTime, adding: bool) -> Result<(), String> {
     if let Some(t) = o.one.get("title") {
         e.summary.clone_from(t);
@@ -424,7 +431,7 @@ struct Occ<'a> {
     start: NaiveDateTime,
 }
 
-fn window<'a>(all: &'a [(String, Event)], from: NaiveDateTime, to: NaiveDateTime) -> Vec<Occ<'a>> {
+fn window(all: &[(String, Event)], from: NaiveDateTime, to: NaiveDateTime) -> Vec<Occ<'_>> {
     let mut v: Vec<Occ> = all
         .iter()
         .flat_map(|(id, ev)| {
@@ -495,16 +502,17 @@ fn write_agenda(all: &[(String, Event)], now: NaiveDateTime) {
         .iter()
         .filter(|o| !o.ev.all_day)
         .take(20)
-        .map(|o| {
-            format!(
-                "{}\t{}\t{}\t{}\n",
+        .fold(String::new(), |mut rows, o| {
+            let _ = writeln!(
+                rows,
+                "{}\t{}\t{}\t{}",
                 when::to_epoch(o.start),
                 o.ev.summary.replace(['\t', '\n'], " "),
                 o.ev.place.replace(['\t', '\n'], " "),
                 o.ev.join().map_or(String::new(), |j| j.url)
-            )
-        })
-        .collect();
+            );
+            rows
+        });
     let dir = state();
     let _ = fs::create_dir_all(&dir);
     let tmp = dir.join("agenda.new");
@@ -676,6 +684,7 @@ fn emit_alert(id: &str, title: &str, start: NaiveDateTime) {
         .status();
 }
 
+#[allow(clippy::unnecessary_wraps, clippy::too_many_lines)] // the minute tick, step by step; the signature of the other commands
 pub fn tick() -> Result<(), String> {
     // subscriptions that are due are fetched by a process of their own, so that the minute tick never waits for the network
     crate::subscribe::spawn_due();
@@ -725,7 +734,11 @@ pub fn tick() -> Result<(), String> {
     if still.len() != snoozed.lines().count() {
         let _ = fs::write(
             snooze_path(),
-            still.iter().map(|l| format!("{l}\n")).collect::<String>(),
+            still.iter().fold(String::new(), |mut text, l| {
+                text.push_str(l);
+                text.push('\n');
+                text
+            }),
         );
     }
     for (id, ev) in &all {
@@ -837,6 +850,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+#[allow(clippy::too_many_lines)] // one branch per command
 fn run_command(args: &[String]) -> Result<(), String> {
     let now = when::now();
     let cmd = args.first().map_or("list", String::as_str);
@@ -1003,17 +1017,14 @@ fn run_command(args: &[String]) -> Result<(), String> {
                         .ok_or_else(|| i18n::tr("this event has no meeting link").to_string())?;
                     (e.summary, j)
                 }
-                None => match meeting_now(&load_all(), now) {
-                    Some((_, t, j, _)) => (t, j),
-                    None => {
-                        // started from a key: nobody reads the terminal, so say it in a notification
-                        if !o.flags.iter().any(|f| f == "print")
-                            && std::io::IsTerminal::is_terminal(&std::io::stderr()) == false
-                        {
-                            notify("Agenda", i18n::tr("no meeting with a link right now"));
-                        }
-                        return Err(i18n::tr("no meeting with a link right now").to_string());
+                None => if let Some((_, t, j, _)) = meeting_now(&load_all(), now) { (t, j) } else {
+                    // started from a key: nobody reads the terminal, so say it in a notification
+                    if !o.flags.iter().any(|f| f == "print")
+                        && !std::io::IsTerminal::is_terminal(&std::io::stderr())
+                    {
+                        notify("Agenda", i18n::tr("no meeting with a link right now"));
                     }
+                    return Err(i18n::tr("no meeting with a link right now").to_string());
                 },
             };
             if o.flags.iter().any(|f| f == "print") {
@@ -1049,7 +1060,7 @@ fn run_command(args: &[String]) -> Result<(), String> {
             save(id, &e)?;
         }
         "calendar" => {
-            calendar_command(&o.words, o.one.get("refresh").and_then(|r| r.parse().ok()))?
+            calendar_command(&o.words, o.one.get("refresh").and_then(|r| r.parse().ok()))?;
         }
         "import" => {
             let file = o.words.first().ok_or("import needs a file or a link")?;
@@ -1224,7 +1235,7 @@ fn calendar_command(w: &[String], refresh: Option<u32>) -> Result<(), String> {
             .ok_or_else(|| format!("no calendar named {name}"))?
             .slug)
     };
-    match w.first().map(String::as_str).unwrap_or("list") {
+    match w.first().map_or("list", String::as_str) {
         "list" => {
             for c in calendars::list() {
                 println!(
@@ -1288,6 +1299,8 @@ fn calendar_command(w: &[String], refresh: Option<u32>) -> Result<(), String> {
 }
 
 #[cfg(test)]
+// The tests point the program at a temporary store through the environment (set_var), one at a time
+#[allow(unsafe_code)]
 mod tests {
     use super::*;
 
@@ -1305,7 +1318,7 @@ mod tests {
             env::set_var("FILI_CAL_NOW", "2026-12-01T09:30");
             env::set_var("FILI_CAL_NOTIFY", "true");
         }
-        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let args = |a: &[&str]| a.iter().map(std::string::ToString::to_string).collect::<Vec<_>>();
         run_command(&args(&["add", "Plan: due", "--at", "2026-12-24", "--source", "fili-notes:/v/Plan.md"])).unwrap();
         undo::commit("test");
         let (id, e) = load_all().into_iter().next().unwrap();

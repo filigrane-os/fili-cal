@@ -1,4 +1,4 @@
-//! CalDAV accounts (Nextcloud, Fastmail, iCloud, any server with an app password): a calendar of the account is a folder of the
+//! `CalDAV` accounts (Nextcloud, Fastmail, iCloud, any server with an app password): a calendar of the account is a folder of the
 //! store like any other, and its events are kept in step with the server. Written without a resident process: the sync runs in a
 //! process of its own, started at the connection, by "Refresh", and by `fili-cal tick` (slowly, and at once after a change).
 //!
@@ -9,6 +9,7 @@
 //!   version is kept beside it in `<id>.conflict`.
 //! * An event of the server that is made of several VEVENTs (a series with changed occurrences) is split here into several
 //!   events, which could not be written back as one: it is read-only here.
+use std::fmt::Write as _;
 use std::{
     collections::BTreeMap,
     fs,
@@ -143,18 +144,19 @@ impl Curl {
             head.display()
         );
         if auth {
-            cfg += &format!(
-                "user = \"{}:{}\"\n",
+            let _ = writeln!(
+                cfg,
+                "user = \"{}:{}\"",
                 Self::quote(&self.user),
                 Self::quote(&self.password)
             );
         }
         for (k, v) in headers {
-            cfg += &format!("header = \"{}: {}\"\n", Self::quote(k), Self::quote(v));
+            let _ = writeln!(cfg, "header = \"{}: {}\"", Self::quote(k), Self::quote(v));
         }
         if let Some(b) = body {
             fs::write(&data, b).map_err(|e| e.to_string())?;
-            cfg += &format!("data-binary = \"@{}\"\n", data.display());
+            let _ = writeln!(cfg, "data-binary = \"@{}\"", data.display());
         }
         let mut child = Command::new("curl")
             .args(["--config", "-"])
@@ -336,21 +338,20 @@ pub fn discover(t: &dyn Transport, start: &str) -> Result<Vec<Collection>, Strin
             .map(xml::text)
             .filter(|h| !h.is_empty())
     };
-    let home = match href_in(&first.body, "calendar-home-set") {
-        Some(h) => join(&url, &h),
-        None => {
-            let principal = href_in(&first.body, "current-user-principal").ok_or_else(|| {
+    let home = if let Some(h) = href_in(&first.body, "calendar-home-set") {
+        join(&url, &h)
+    } else {
+        let principal = href_in(&first.body, "current-user-principal").ok_or_else(|| {
+            crate::i18n::tr("no calendars were found at this address").to_string()
+        })?;
+        url = join(&url, &principal);
+        let p = propfind(t, &url, "0", "<c:calendar-home-set/>")?;
+        join(
+            &url,
+            &href_in(&p.body, "calendar-home-set").ok_or_else(|| {
                 crate::i18n::tr("no calendars were found at this address").to_string()
-            })?;
-            url = join(&url, &principal);
-            let p = propfind(t, &url, "0", "<c:calendar-home-set/>")?;
-            join(
-                &url,
-                &href_in(&p.body, "calendar-home-set").ok_or_else(|| {
-                    crate::i18n::tr("no calendars were found at this address").to_string()
-                })?,
-            )
-        }
+            })?,
+        )
     };
     let list = propfind(
         t,
@@ -578,6 +579,7 @@ fn write_resource(slug: &str, text: &str) -> Vec<(String, String)> {
     out
 }
 
+#[allow(clippy::too_many_lines)] // the steps of a sync, in order: list, pull, push, delete
 pub fn sync(t: &dyn Transport, slug: &str, collection: &str) -> Result<Stats, String> {
     let coll = with_slash(collection);
     let dir = calendars::dir_of(slug);
@@ -686,10 +688,10 @@ pub fn sync(t: &dyn Transport, slug: &str, collection: &str) -> Result<Stats, St
         .map(|(h, _)| h.clone())
         .collect();
     for batch in changed.chunks(25) {
-        let hrefs: String = batch
-            .iter()
-            .map(|h| format!("<d:href>{}</d:href>", xml::escape(&path_of(h))))
-            .collect();
+        let hrefs: String = batch.iter().fold(String::new(), |mut out, h| {
+            let _ = write!(out, "<d:href>{}</d:href>", xml::escape(&path_of(h)));
+            out
+        });
         let body = format!(
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<c:calendar-multiget xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop><d:getetag/><c:calendar-data/></d:prop>{hrefs}</c:calendar-multiget>"
         );
@@ -758,6 +760,8 @@ pub fn sync(t: &dyn Transport, slug: &str, collection: &str) -> Result<Stats, St
 }
 
 #[cfg(test)]
+// The tests point the program at a temporary store through the environment (set_var), one at a time
+#[allow(unsafe_code)]
 mod tests {
     use super::*;
     use std::cell::RefCell;
@@ -808,7 +812,8 @@ mod tests {
                         "<d:multistatus xmlns:d=\"DAV:\" xmlns:cs=\"http://calendarserver.org/ns/\"><d:response><d:href>/cal/</d:href><d:propstat><d:prop><cs:getctag>ct</cs:getctag></d:prop></d:propstat></d:response>",
                     );
                     for (p, (e, _)) in self.files.borrow().iter() {
-                        out += &format!(
+                        let _ = write!(
+                            out,
                             "<d:response><d:href>{p}</d:href><d:propstat><d:prop><d:getetag>{e}</d:getetag></d:prop></d:propstat></d:response>"
                         );
                     }
@@ -820,7 +825,8 @@ mod tests {
                     );
                     for href in xml::elements(body.unwrap_or(""), "href") {
                         if let Some((e, t)) = self.files.borrow().get(&xml::text(href)) {
-                            out += &format!(
+                            let _ = write!(
+                                out,
                                 "<d:response><d:href>{href}</d:href><d:propstat><d:prop><d:getetag>{e}</d:getetag><c:calendar-data>{}</c:calendar-data></d:prop></d:propstat></d:response>",
                                 xml::escape(t)
                             );
@@ -858,6 +864,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines, clippy::items_after_statements)] // one scenario, its fake server next to its steps
     fn a_calendar_is_pulled_changed_pushed_and_deleted_on_both_sides() {
         let _turn = cli::STORE_LOCK
             .lock()
@@ -1000,6 +1007,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::items_after_statements)] // the fake server sits next to the step that uses it
     fn urls_are_joined_and_discovery_reads_a_nextcloud_answer() {
         assert_eq!(
             join("https://h.example.org/dav/", "/cal/x/"),

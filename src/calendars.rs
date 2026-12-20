@@ -2,6 +2,7 @@
 //! whether it is shown in `calendar.conf`. The colour is the name of an accent tone of the theme (`sable`, `sauge`…; `default`
 //! follows the accent of the interface), so that a calendar never brings a colour of its own into the interface.
 //! The flat folder of the first version is moved into "Personal" at the first start.
+use std::fmt::Write as _;
 use std::{fs, path::PathBuf};
 
 use crate::cli;
@@ -22,7 +23,7 @@ pub struct Calendar {
     pub url: Option<String>,
     /// Minutes between two fetches of a subscription
     pub refresh: u32,
-    /// An account of a CalDAV server: the address of the calendar there. Its events are kept in step with the server.
+    /// An account of a `CalDAV` server: the address of the calendar there. Its events are kept in step with the server.
     pub caldav: Option<String>,
     /// The user name of the account (the password is in the keyring)
     pub user: String,
@@ -79,14 +80,16 @@ fn write_meta(c: &Calendar) -> Result<(), String> {
         c.hidden
     );
     if let Some(u) = &c.url {
-        text += &format!(
+        let _ = write!(
+            text,
             "url = {}\nrefresh = {}\n",
             u.replace(['\n', '\r'], ""),
             c.refresh
         );
     }
     if let Some(u) = &c.caldav {
-        text += &format!(
+        let _ = write!(
+            text,
             "caldav = {}\nuser = {}\nrefresh = {}\n",
             u.replace(['\n', '\r'], ""),
             c.user.replace(['\n', '\r'], ""),
@@ -232,7 +235,7 @@ pub fn update(slug: &str, key: &str, value: &str) -> Result<(), String> {
                 .parse::<u32>()
                 .ok()
                 .filter(|r| *r >= 5)
-                .ok_or("refresh: minutes, at least 5")?
+                .ok_or("refresh: minutes, at least 5")?;
         }
         _ => return Err(format!("unknown field: {key}")),
     }
@@ -287,7 +290,7 @@ pub fn subscribe(
     Ok(c)
 }
 
-/// A calendar of a CalDAV account: `collection` is its address on the server
+/// A calendar of a `CalDAV` account: `collection` is its address on the server
 pub fn create_account(name: &str, collection: &str, user: &str) -> Result<Calendar, String> {
     let mut c = create(name, "")?;
     c.caldav = Some(collection.to_string());
@@ -305,7 +308,7 @@ pub fn subscription(slug: &str) -> Option<Calendar> {
     Some(read_meta(slug)).filter(|c| c.url.is_some())
 }
 
-/// The calendar of a folder (slug), when it belongs to a CalDAV account
+/// The calendar of a folder (slug), when it belongs to a `CalDAV` account
 pub fn account(slug: &str) -> Option<Calendar> {
     if !valid_slug(slug) {
         return None;
@@ -328,6 +331,8 @@ pub fn json() -> String {
 }
 
 #[cfg(test)]
+// The tests point the program at a temporary store through the environment (set_var), one at a time
+#[allow(unsafe_code)]
 mod tests {
     use super::*;
 

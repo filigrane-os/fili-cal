@@ -238,7 +238,7 @@ fn focus_browser() {
         let windows: serde_json::Value =
             serde_json::from_slice(&out.stdout).unwrap_or(serde_json::Value::Null);
         match browser_window(&windows, &browser) {
-            Some((_, true)) => return,
+            Some((_, true)) | None => return,
             Some((id, false)) => {
                 let _ = std::process::Command::new("niri")
                     .args(["msg", "action", "focus-window", "--id", &id.to_string()])
@@ -247,7 +247,6 @@ fn focus_browser() {
                     .stderr(std::process::Stdio::null())
                     .status();
             }
-            None => return,
         }
     }
 }

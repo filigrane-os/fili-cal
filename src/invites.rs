@@ -148,7 +148,7 @@ pub fn set_partstat(extra: &mut Vec<String>, email: &str, name: &str, partstat: 
     for l in extra.iter_mut() {
         if l.to_uppercase().starts_with("ATTENDEE") && person(l).0.eq_ignore_ascii_case(email) {
             let (head, value) = l
-                .split_once(":")
+                .split_once(':')
                 .map(|(h, _)| (h.to_string(), l[h.len()..].to_string()))
                 .unwrap_or_default();
             let mut params: Vec<String> = head
@@ -291,7 +291,7 @@ pub fn reply(
     }
     // the event: kept with the answer when it is accepted or tentative
     if answer != Answer::Decline {
-        for ev in events.iter_mut() {
+        for ev in &mut events {
             set_partstat(&mut ev.extra, &my_email, &my_name, answer.partstat());
         }
         let cal = calendars::find(if calendar.is_empty() {

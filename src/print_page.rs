@@ -6,6 +6,7 @@
 //! (rows of `{day, other, items}`, `items` = lines of text); for a list `groups` (`{heading, items}`, an item being
 //! `{time, title, place, calendar}`); `empty` (the text when there is nothing to list).
 use serde_json::Value;
+use std::fmt::Write as _;
 
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -21,7 +22,7 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
 fn month(view: &Value) -> String {
     let mut out = String::from("<table class=\"fili-month\" width=\"100%\">\n<tr>");
     for d in view["weekdays"].as_array().into_iter().flatten() {
-        out.push_str(&format!("<th>{}</th>", escape(d.as_str().unwrap_or(""))));
+        let _ = write!(out, "<th>{}</th>", escape(d.as_str().unwrap_or("")));
     }
     out.push_str("</tr>\n");
     for week in view["weeks"].as_array().into_iter().flatten() {
@@ -32,12 +33,13 @@ fn month(view: &Value) -> String {
             } else {
                 "fili-day"
             };
-            out.push_str(&format!(
+            let _ = write!(
+                out,
                 "<td class=\"{class}\"><b>{}</b>",
                 cell["day"].as_i64().unwrap_or(0)
-            ));
+            );
             for item in cell["items"].as_array().into_iter().flatten() {
-                out.push_str(&format!("<br>{}", escape(item.as_str().unwrap_or(""))));
+                let _ = write!(out, "<br>{}", escape(item.as_str().unwrap_or("")));
             }
             out.push_str("</td>");
         }
@@ -57,31 +59,35 @@ fn list(view: &Value) -> String {
     }
     let mut out = String::new();
     for g in &groups {
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             "<h3>{}</h3>\n<table class=\"fili-agenda\">\n",
             escape(text(g, "heading"))
-        ));
+        );
         for item in g["items"].as_array().into_iter().flatten() {
             let place = text(item, "place");
             let calendar = text(item, "calendar");
             let mut detail = String::new();
             if !place.is_empty() {
-                detail.push_str(&format!(
+                let _ = write!(
+                    detail,
                     "<br><span class=\"fili-muted\">{}</span>",
                     escape(place)
-                ));
+                );
             }
             if !calendar.is_empty() {
-                detail.push_str(&format!(
+                let _ = write!(
+                    detail,
                     "<br><span class=\"fili-muted\">{}</span>",
                     escape(calendar)
-                ));
+                );
             }
-            out.push_str(&format!(
-                "<tr><th>{}</th><td>{}{detail}</td></tr>\n",
+            let _ = writeln!(
+                out,
+                "<tr><th>{}</th><td>{}{detail}</td></tr>",
                 escape(text(item, "time")),
                 escape(text(item, "title"))
-            ));
+            );
         }
         out.push_str("</table>\n");
     }
