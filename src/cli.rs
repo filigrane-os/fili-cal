@@ -4,9 +4,11 @@
 // fili-bar, shows the alarms that are due and rewrites the file the clock card reads.
 //
 // fili-cal add TITLE --at WHEN [--end WHEN | --for DURATION] [--place P] [--note N] [--guest "Name <address>"]... [--alarm DURATION|none]...
-//                    [--every day|week|month|year] [--interval N] [--count N] [--until WHEN]
+//                    [--every day|week|month|year] [--interval N] [--count N] [--until WHEN] [--source APP:ITEM]
 //                                  add an event; prints its id. --reminder = alarm at the start (the default alarm of an
-//                                  event is 10 minutes before; none for a whole day)
+//                                  event is 10 minutes before; none for a whole day). --source: the item of another application
+//                                  the event comes from (fili-notes:/home/me/Notes/Plan.md), opened by the Open button of the
+//                                  window (X-FILI-SOURCE, see src/source.rs)
 // fili-cal quick WHEN TITLE...     the same on one line, for a text field: "tomorrow 14:30 Dentist", "demain à 9h Appeler la banque",
 //                                  "2026-12-24 Christmas Eve" (whole day), "+30m Take the bread out" (a reminder: alarm at the start)
 // fili-cal edit ID [the options of add, and --title T]   change an event
@@ -278,7 +280,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
             Some(
                 name @ ("at" | "end" | "for" | "place" | "note" | "every" | "interval" | "count"
                 | "until" | "title" | "on" | "from" | "to" | "days" | "calendar"
-                | "refresh" | "file"),
+                | "refresh" | "file" | "source"),
             ) => {
                 o.one.insert(
                     name.to_string(),
@@ -307,6 +309,12 @@ fn apply(e: &mut Event, o: &Opts, now: NaiveDateTime, adding: bool) -> Result<()
     }
     if let Some(n) = o.one.get("note") {
         e.note.clone_from(n);
+    }
+    // `--source APP:ITEM` says which item of which application the event comes from; `--source ""` forgets it
+    match o.one.get("source").map(|s| s.trim()) {
+        Some("") => e.set_source(None),
+        Some(s) => e.set_source(Some(&crate::source::parse(s)?)),
+        None => {}
     }
     if !o.guests.is_empty() {
         let guests: Result<Vec<_>, String> = o
@@ -437,7 +445,7 @@ fn print_occ(v: &[Occ], mode: &str) {
                 let end = o.ev.end_of(o.start);
                 json!({"v": 1, "id": o.id, "title": o.ev.summary, "start": o.start.format("%Y-%m-%dT%H:%M:%S").to_string(),
                     "end": end.map(|e| e.format("%Y-%m-%dT%H:%M:%S").to_string()), "all_day": o.ev.all_day, "place": o.ev.place,
-                    "note": o.ev.note, "alarms": o.ev.alarms, "every": o.ev.rule.as_ref().map(|r| r.freq.name()), "tz": o.ev.tzid, "join": o.ev.join().map(|j| j.url), "calendar": if o.ev.calendar.is_empty() { calendars::DEFAULT } else { &o.ev.calendar }})
+                    "note": o.ev.note, "alarms": o.ev.alarms, "every": o.ev.rule.as_ref().map(|r| r.freq.name()), "tz": o.ev.tzid, "join": o.ev.join().map(|j| j.url), "source": o.ev.source().map(|s| json!({"app": s.app, "item": s.item})), "calendar": if o.ev.calendar.is_empty() { calendars::DEFAULT } else { &o.ev.calendar }})
             })
             .collect();
         println!("{}", json!(rows));
@@ -1282,6 +1290,32 @@ fn calendar_command(w: &[String], refresh: Option<u32>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn add_and_edit_say_where_the_event_comes_from() {
+        let _turn = STORE_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let tmp = std::env::temp_dir().join(format!("fili-cal-source-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        // SAFETY: the tests that set the store take turns (STORE_LOCK)
+        unsafe {
+            env::set_var("XDG_DATA_HOME", tmp.join("data"));
+            env::set_var("XDG_STATE_HOME", tmp.join("state"));
+            env::set_var("FILI_CAL_NOW", "2026-12-01T09:30");
+            env::set_var("FILI_CAL_NOTIFY", "true");
+        }
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        run_command(&args(&["add", "Plan: due", "--at", "2026-12-24", "--source", "fili-notes:/v/Plan.md"])).unwrap();
+        undo::commit("test");
+        let (id, e) = load_all().into_iter().next().unwrap();
+        assert_eq!(e.source().map(|s| (s.app, s.item)), Some(("fili-notes".into(), "/v/Plan.md".into())));
+        assert!(run_command(&args(&["edit", &id, "--source", "fili-notes:-rf"])).is_err());
+        run_command(&args(&["edit", &id, "--source", ""])).unwrap();
+        undo::commit("test");
+        assert_eq!(load(&id).unwrap().source(), None);
+        let _ = fs::remove_dir_all(&tmp);
+    }
 
     #[test]
     fn a_snoozed_alert_rings_again_when_due_and_is_then_forgotten() {

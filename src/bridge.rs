@@ -177,6 +177,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "joinUrl"]
         fn join_url(self: Pin<&mut Agenda>, url: &QString) -> bool;
+        // Opens the item an event comes from (a note of Carnet, a message of Facteur...) in its application; false when it failed
+        #[qinvokable]
+        #[cxx_name = "openSource"]
+        fn open_source(self: Pin<&mut Agenda>, id: &QString) -> bool;
         // Joins the meeting that is on now or starts within half an hour; false (with a message) when there is none
         #[qinvokable]
         #[cxx_name = "joinNow"]
@@ -835,6 +839,16 @@ impl qobject::Agenda {
             let _ = crate::join::open(&url);
         });
         true
+    }
+
+    pub fn open_source(mut self: Pin<&mut Self>, id: &QString) -> bool {
+        match cli::load(&id.to_string()).and_then(|e| crate::source::open(&e)) {
+            Ok(()) => true,
+            Err(e) => {
+                self.as_mut().fail(e);
+                false
+            }
+        }
     }
 
     pub fn join_now(mut self: Pin<&mut Self>) -> bool {

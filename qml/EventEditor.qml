@@ -36,6 +36,9 @@ FiliDialog {
     // All the meeting links of the event (taken out of the notes shown)
     property var joinUrls: []
     signal joinRequested(string url)
+    // The application the event comes from ("Carnet"), when it can open the item the event was made from; "" otherwise
+    property string sourceName: ""
+    signal sourceRequested(string id)
     // The button next to the Place field turns the place suggestions on or off (the owner writes it in fili-cal.toml)
     signal placeSuggestionsToggled(bool on)
     // The calendars [{slug, name, color, hidden}] and the one the event is in
@@ -65,6 +68,11 @@ FiliDialog {
         Repeater {
             model: ed.viewing ? ed.joins : []
             FiliButton { required property var modelData; label: Fili.tr("Join %1").replace("%1", modelData.service); primary: true; onClicked: ed.joinRequested(modelData.url) }
+        },
+        FiliButton {
+            visible: ed.viewing && ed.sourceName !== ""
+            label: Fili.tr("Open in %1").replace("%1", ed.sourceName)
+            onClicked: ed.sourceRequested(ed.eventId)
         },
         FiliButton {
             visible: ed.viewing && !ed.readOnly
@@ -126,6 +134,7 @@ FiliDialog {
         joinService = ev.joinService || "";
         joins = ev.joins || [];
         joinUrls = ev.joinUrls || [];
+        sourceName = ev.sourceName || "";
         first = ev.zfirst;
         occZ = ev.zstart;
         series = ev.series;
@@ -166,6 +175,7 @@ FiliDialog {
         joinService = "";
         joins = [];
         joinUrls = [];
+        sourceName = "";
         calendar = (calendars.find(c => !c.hidden && !c.subscribed) || { slug: "personal" }).slug;
         custom = false;
         rrule = "";

@@ -1080,6 +1080,7 @@ ApplicationWindow {
             tools: tools
             onVisibleChanged: Qt.callLater(win.publishContext)
             onJoinRequested: url => cal.joinUrl(url)
+            onSourceRequested: id => { if (cal.openSource(id)) editor.close(); }
             onPlaceSuggestionsToggled: on => { cal.setPlaceSuggestions(on); tools.prefs = JSON.parse(cal.settings()); }
             calendars: win.calendars
             onSaved: (id, json) => win.applySaved(id, json)

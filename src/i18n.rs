@@ -11,7 +11,7 @@ const EMBEDDED: [(&str, &str); 1] = [("fr", include_str!("../i18n/fr.json"))];
 
 static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
 
-fn lang() -> String {
+pub fn lang() -> String {
     // Tests expect the English texts of the code, whatever language the user chose (the catalog is fixed by the first
     // call: a test that does not set FILI_LANG would make the others fail)
     if cfg!(test) {

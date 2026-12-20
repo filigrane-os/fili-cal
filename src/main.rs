@@ -19,6 +19,7 @@ mod model;
 mod print_page;
 mod rolodex;
 mod settings;
+mod source;
 mod subscribe;
 mod theme;
 mod undo;
