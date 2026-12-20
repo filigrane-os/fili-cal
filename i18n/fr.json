@@ -276,5 +276,9 @@
   "No paired device. Pair one in the Bluetooth panel.": "Aucun appareil appairé. En appairer un dans le panneau Bluetooth.",
   "No device found on this network. LocalSend must be open on the other device.": "Aucun appareil trouvé sur ce réseau. LocalSend doit être ouvert sur l'autre appareil.",
   "No device found.": "Aucun appareil trouvé.",
-  "Share…": "Partager…"
+  "Share…": "Partager…",
+  "Open in %1": "Ouvrir dans %1",
+  "this event does not come from an application": "cet événement ne vient pas d’une application",
+  "%1 is not installed": "%1 n’est pas installé",
+  "%1 cannot open it": "%1 ne peut pas l’ouvrir"
 }
