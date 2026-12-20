@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Open in…: an event made by another application (Carnet, Facteur…) says where it comes from
+  (`X-FILI-SOURCE`, `fili-cal add|edit --source APP:ITEM`, `source` in `list --json`), and its card has an
+  "Open in <application>" button that opens that item there.
+
 ## 0.7.1
 
 - The search results and the notes of an event scroll like the other lists, with the same scroll bar.
