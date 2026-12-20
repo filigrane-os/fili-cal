@@ -147,6 +147,8 @@ pub fn export_to_text(text: &str, path: &str) -> Result<String, String> {
 }
 
 #[cfg(test)]
+// The tests point the program at a temporary store through the environment (set_var), one at a time
+#[allow(unsafe_code)]
 mod tests {
     use super::*;
 

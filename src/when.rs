@@ -54,7 +54,7 @@ pub fn parse_duration(s: &str) -> Result<i64, String> {
             'm' => 60,
             'h' => 3600,
             'd' => 86400,
-            'w' => 604800,
+            'w' => 604_800,
             _ => return Err(format!("bad duration: {s} (use 30s, 10m, 2h, 1d, 1w)")),
         };
     }
@@ -118,7 +118,7 @@ pub fn parse_when(input: &str, now: NaiveDateTime) -> Result<(NaiveDateTime, boo
             if c == 't'
                 && i > 0
                 && lower[i - 1].is_ascii_digit()
-                && lower.get(i + 1).is_some_and(|n| n.is_ascii_digit())
+                && lower.get(i + 1).is_some_and(char::is_ascii_digit)
             {
                 ' '
             } else {
@@ -173,7 +173,7 @@ mod tests {
         assert_eq!(parse_duration("10m").unwrap(), 600);
         assert_eq!(parse_duration("1h30m").unwrap(), 5400);
         assert_eq!(parse_duration("10").unwrap(), 600);
-        assert_eq!(parse_duration("1w").unwrap(), 604800);
+        assert_eq!(parse_duration("1w").unwrap(), 604_800);
         assert!(parse_duration("5x").is_err());
         assert!(parse_duration("1h30").is_err());
     }

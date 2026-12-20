@@ -155,8 +155,8 @@ pub fn default_alarms() -> Vec<i64> {
     default_alert().into_iter().collect()
 }
 
-/// The settings the window reads, as JSON: first_day (0 Sunday … 6 Saturday, -1 = the language), clock12, first_hour,
-/// default_length (minutes), default_alert (seconds, -1 none)
+/// The settings the window reads, as JSON: `first_day` (0 Sunday … 6 Saturday, -1 = the language), clock12, `first_hour`,
+/// `default_length` (minutes), `default_alert` (seconds, -1 none)
 pub fn json() -> String {
     let first_day = value("first_day").map_or(-1, |d| match d.to_lowercase().as_str() {
         "sunday" => 0,
@@ -184,6 +184,8 @@ pub fn json() -> String {
 }
 
 #[cfg(test)]
+// The tests point the program at a temporary store through the environment (set_var), one at a time
+#[allow(unsafe_code)]
 mod tests {
     use super::*;
 

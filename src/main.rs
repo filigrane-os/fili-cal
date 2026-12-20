@@ -3,6 +3,9 @@
 // module and scripts use them), ctl (commands to an open window).
 use fili_ui as _;
 
+// The cxx-qt bridge: its generated glue is unsafe by nature (cxx-qt-build accepts no attribute on the bridge itself, hence
+// on the module); the hand-written code of the file has no unsafe block. The generated constructor returns a Box.
+#[allow(unsafe_code, clippy::unnecessary_box_returns)]
 mod bridge;
 mod calendars;
 mod cli;
@@ -27,11 +30,22 @@ mod when;
 mod window;
 mod xml;
 mod zone;
+// The FFI calls without a safe wrapper (libc, a Qt symbol): the only unsafe code outside the cxx-qt bridge
+#[allow(unsafe_code)]
+mod sys;
 
 pub use cli::short_hash;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
+/// Hands what the command line asked for to the window, through the environment
+#[allow(unsafe_code)]
+fn hand_over(key: &str, value: impl AsRef<std::ffi::OsStr>) {
+    // SAFETY: called from main before the application starts: no other thread reads or writes the environment yet
+    unsafe { std::env::set_var(key, value) };
+}
+
+#[allow(clippy::too_many_lines)] // the commands, then the window
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
@@ -110,8 +124,7 @@ fn main() {
             window::focus_pid(*pid);
             return;
         }
-        // SAFETY: nothing else runs yet, the application is not started
-        unsafe { std::env::set_var("FILI_CAL_OPEN", &abs) };
+        hand_over("FILI_CAL_OPEN", &abs);
     }
     // `fili-cal --goto YYYY-MM-DD`: Agenda on that day (the clock card of the bar uses it)
     if let Some(day) = args
@@ -132,8 +145,7 @@ fn main() {
             window::focus_pid(*pid);
             return;
         }
-        // SAFETY: nothing else runs yet, the application is not started
-        unsafe { std::env::set_var("FILI_CAL_GOTO", day) };
+        hand_over("FILI_CAL_GOTO", day);
     }
     // `fili-cal --new JSON` ({title, place, note, start}): the editor of a new event, filled, in the open window or a new one
     // (Facteur's "Add to Agenda" on a mail about a meeting)
@@ -156,8 +168,7 @@ fn main() {
             window::focus_pid(*pid);
             return;
         }
-        // SAFETY: nothing else runs yet, the application is not started
-        unsafe { std::env::set_var("FILI_CAL_NEW", &one_line) };
+        hand_over("FILI_CAL_NEW", &one_line);
     }
     // One window: a second launch brings the open one to the front
     if let Some(pid) = ctl::windows().first()
@@ -247,7 +258,7 @@ mod tests {
             let Some(rest) = l.strip_prefix("fn ").filter(|_| l.ends_with(';')) else {
                 continue;
             };
-            let rust = rest.split('(').next().unwrap_or("");
+            let rust_name = rest.split('(').next().unwrap_or("");
             let mut attrs = Vec::new();
             let mut j = i;
             while j > 0 && lines[j - 1].starts_with("#[") {
@@ -261,14 +272,14 @@ mod tests {
             let camel = {
                 let mut out = String::new();
                 let mut up = false;
-                for c in rust.chars() {
+                for c in rust_name.chars() {
                     if c == '_' {
-                        up = true
+                        up = true;
                     } else if up {
                         out.extend(c.to_uppercase());
-                        up = false
+                        up = false;
                     } else {
-                        out.push(c)
+                        out.push(c);
                     }
                 }
                 out
@@ -276,7 +287,7 @@ mod tests {
             let ok = attrs
                 .iter()
                 .any(|a| *a == "#[qinvokable]" || a.starts_with("#[qsignal"));
-            exposed.insert(cxx.map(String::from).unwrap_or(camel), ok);
+            exposed.insert(cxx.map_or(camel, String::from), ok);
         }
         for entry in fs::read_dir(format!("{}/qml", env!("CARGO_MANIFEST_DIR"))).unwrap() {
             let path = entry.unwrap().path();
@@ -287,14 +298,13 @@ mod tests {
                         .chars()
                         .take_while(|c| c.is_alphanumeric() || *c == '_')
                         .collect();
-                    if text[i + obj.len() + name.len()..].starts_with('(') {
-                        if let Some(false) = exposed.get(&name) {
+                    if text[i + obj.len() + name.len()..].starts_with('(')
+                        && let Some(false) = exposed.get(&name) {
                             panic!(
                                 "{}: {obj}{name}() is called but not exposed to QML (missing #[qinvokable])",
                                 path.display()
                             );
                         }
-                    }
                 }
             }
         }

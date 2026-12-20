@@ -363,14 +363,11 @@ fn ui_store(key: &str, value: &str) {
 // State of fili-theme ("light" or "dark"), like FiliTheme.qml of the fili-shell
 fn read_light() -> bool {
     std::fs::read_to_string(state_dir().join("theme"))
-        .map(|t| t.trim() == "light")
-        .unwrap_or(false)
+        .is_ok_and(|t| t.trim() == "light")
 }
 
 fn read_accent() -> String {
-    std::fs::read_to_string(state_dir().join("accent"))
-        .map(|t| t.trim().to_string())
-        .unwrap_or_else(|_| "default".into())
+    std::fs::read_to_string(state_dir().join("accent")).map_or_else(|_| "default".into(), |t| t.trim().to_string())
 }
 
 pub fn args() -> Vec<String> {
@@ -382,27 +379,11 @@ pub fn args() -> Vec<String> {
 fn watch_dir(dir: PathBuf, then: impl Fn() -> bool + Send + 'static) {
     std::thread::spawn(move || {
         let _ = std::fs::create_dir_all(&dir);
-        let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()) else {
+        let Some(mut events) = crate::sys::inotify(&dir, libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE) else {
             return;
         };
-        let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
-        if fd < 0
-            || unsafe {
-                libc::inotify_add_watch(
-                    fd,
-                    c.as_ptr(),
-                    libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE,
-                )
-            } < 0
-        {
-            return;
-        }
         let mut buf = [0u8; 4096];
-        loop {
-            if unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) } <= 0 || !then() {
-                return;
-            }
-        }
+        while matches!(std::io::Read::read(&mut events, &mut buf), Ok(n) if n > 0) && then() {}
     });
 }
 
@@ -448,12 +429,14 @@ impl cxx_qt::Initialize for qobject::Fili {
         crate::ctl::serve(move |id, verb, arg| {
             let _ = qt.queue(move |mut f| {
                 f.as_mut()
-                    .command(id, &QString::from(&verb), &QString::from(&arg))
+                    .command(id, &QString::from(&verb), &QString::from(&arg));
             });
         });
     }
 }
 
+// QML invokables: cxx-qt exposes them as methods of the object, used or not
+#[expect(clippy::unused_self)]
 impl qobject::Fili {
     pub fn reply(&self, id: i32, answer: &QString) {
         crate::ctl::reply(id, &answer.to_string());
@@ -539,7 +522,7 @@ impl qobject::Fili {
     }
 
     pub fn logs(&self, since: i32) -> QString {
-        let (seq, entries) = crate::logs::since(since.max(0) as u64);
+        let (seq, entries) = crate::logs::since(u64::from(since.max(0).unsigned_abs()));
         QString::from(&serde_json::json!({ "seq": seq, "entries": entries }).to_string())
     }
 
@@ -605,7 +588,7 @@ impl qobject::Fili {
         std::thread::spawn(move || {
             let json = fili_ui::share::peers(&proto);
             let _ = qt.queue(move |mut f| {
-                f.as_mut().share_peers_ready(&QString::from(&proto), &QString::from(&tag), &QString::from(&json))
+                f.as_mut().share_peers_ready(&QString::from(&proto), &QString::from(&tag), &QString::from(&json));
             });
         });
     }
@@ -664,9 +647,11 @@ impl cxx_qt::Initialize for qobject::Agenda {
     fn initialize(self: Pin<&mut Self>) {}
 }
 
+// QML invokables: cxx-qt exposes them as methods of the object, used or not
+#[expect(clippy::unused_self)]
 impl qobject::Agenda {
-    fn fail(mut self: Pin<&mut Self>, text: String) {
-        self.as_mut().rust_mut().message = QString::from(&text);
+    fn fail(mut self: Pin<&mut Self>, text: &str) {
+        self.as_mut().rust_mut().message = QString::from(text);
         self.as_mut().rust_mut().failed = true;
         self.as_mut().changed();
     }
@@ -727,7 +712,7 @@ impl qobject::Agenda {
                 QString::from(&id)
             }
             Err(e) => {
-                self.as_mut().fail(e);
+                self.as_mut().fail(&e);
                 QString::default()
             }
         }
@@ -740,7 +725,7 @@ impl qobject::Agenda {
                 true
             }
             Err(e) => {
-                self.as_mut().fail(e);
+                self.as_mut().fail(&e);
                 false
             }
         }
@@ -753,17 +738,17 @@ impl qobject::Agenda {
                 true
             }
             Err(e) => {
-                self.as_mut().fail(e);
+                self.as_mut().fail(&e);
                 false
             }
         }
     }
 
-    pub fn undo(mut self: Pin<&mut Self>) -> bool {
+    pub fn undo(self: Pin<&mut Self>) -> bool {
         self.step_back(false)
     }
 
-    pub fn redo(mut self: Pin<&mut Self>) -> bool {
+    pub fn redo(self: Pin<&mut Self>) -> bool {
         self.step_back(true)
     }
 
@@ -786,7 +771,7 @@ impl qobject::Agenda {
                 true
             }
             Err(e) => {
-                self.as_mut().fail(e);
+                self.as_mut().fail(&e);
                 false
             }
         }
@@ -822,7 +807,7 @@ impl qobject::Agenda {
                 true
             }
             Err(e) => {
-                self.as_mut().fail(e);
+                self.as_mut().fail(&e);
                 false
             }
         }
@@ -832,7 +817,7 @@ impl qobject::Agenda {
         // opening, then bringing the browser to the front, takes a moment: not in the thread of the window
         let url = url.to_string();
         if !(url.starts_with("https://") || url.starts_with("http://")) {
-            self.as_mut().fail(i18n::tr("not a link").to_string());
+            self.as_mut().fail(i18n::tr("not a link"));
             return false;
         }
         std::thread::spawn(move || {
@@ -845,30 +830,27 @@ impl qobject::Agenda {
         match cli::load(&id.to_string()).and_then(|e| crate::source::open(&e)) {
             Ok(()) => true,
             Err(e) => {
-                self.as_mut().fail(e);
+                self.as_mut().fail(&e);
                 false
             }
         }
     }
 
     pub fn join_now(mut self: Pin<&mut Self>) -> bool {
-        match cli::meeting_now(&cli::load_all(), crate::when::now()) {
-            Some((_, title, j, _)) => {
-                let url = j.url.clone();
-                std::thread::spawn(move || {
-                    let _ = crate::join::open(&url);
-                });
-                self.as_mut().rust_mut().message =
-                    QString::from(&i18n::trf("Joining %1 (%2)", &[&title, &j.service]));
-                self.as_mut().rust_mut().failed = false;
-                self.as_mut().changed();
-                true
-            }
-            None => {
-                self.as_mut()
-                    .fail(i18n::tr("no meeting with a link right now").to_string());
-                false
-            }
+        if let Some((_, title, j, _)) = cli::meeting_now(&cli::load_all(), crate::when::now()) {
+            let url = j.url.clone();
+            std::thread::spawn(move || {
+                let _ = crate::join::open(&url);
+            });
+            self.as_mut().rust_mut().message =
+                QString::from(&i18n::trf("Joining %1 (%2)", &[&title, &j.service]));
+            self.as_mut().rust_mut().failed = false;
+            self.as_mut().changed();
+            true
+        } else {
+            self.as_mut()
+                .fail(i18n::tr("no meeting with a link right now"));
+            false
         }
     }
 
@@ -890,7 +872,7 @@ impl qobject::Agenda {
                 true
             }
             Err(e) => {
-                self.as_mut().fail(e);
+                self.as_mut().fail(&e);
                 false
             }
         }
@@ -907,7 +889,7 @@ impl qobject::Agenda {
                 .map_err(|e| e.to_string())
         })();
         if let Err(e) = result {
-            self.as_mut().fail(i18n::trf("Not printed: %1", &[&e]));
+            self.as_mut().fail(&i18n::trf("Not printed: %1", &[&e]));
         }
     }
 
@@ -924,7 +906,7 @@ impl qobject::Agenda {
         match made {
             Ok(file) => QString::from(&file.to_string_lossy().into_owned()),
             Err(e) => {
-                self.as_mut().fail(e);
+                self.as_mut().fail(&e);
                 QString::default()
             }
         }
@@ -941,7 +923,7 @@ impl qobject::Agenda {
                 true
             }
             Err(e) => {
-                self.as_mut().fail(e);
+                self.as_mut().fail(&e);
                 false
             }
         }
@@ -986,7 +968,7 @@ impl qobject::Agenda {
             .spawn();
         let Ok(mut child) = child else {
             self.as_mut()
-                .fail(i18n::tr("could not start the connection").to_string());
+                .fail(i18n::tr("could not start the connection"));
             return;
         };
         if let Some(mut pipe) = child.stdin.take() {
@@ -1060,14 +1042,14 @@ impl qobject::Agenda {
                 QString::from(&c.slug)
             }
             Err(e) => {
-                self.as_mut().fail(e);
+                self.as_mut().fail(&e);
                 QString::default()
             }
         }
     }
 
     pub fn calendar_set(
-        mut self: Pin<&mut Self>,
+        self: Pin<&mut Self>,
         slug: &QString,
         key: &QString,
         value: &QString,
@@ -1079,7 +1061,7 @@ impl qobject::Agenda {
         ))
     }
 
-    pub fn calendar_remove(mut self: Pin<&mut Self>, slug: &QString) -> bool {
+    pub fn calendar_remove(self: Pin<&mut Self>, slug: &QString) -> bool {
         let slug = slug.to_string();
         crate::dav::forget_password(&slug);
         self.calendar_done(crate::calendars::remove(&slug))
@@ -1095,7 +1077,7 @@ impl qobject::Agenda {
                 true
             }
             Err(e) => {
-                self.as_mut().fail(e);
+                self.as_mut().fail(&e);
                 false
             }
         }

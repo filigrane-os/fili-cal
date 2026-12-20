@@ -3,6 +3,7 @@
 //! `Last-Modified`), split into one file per event in the folder of the calendar, and the last good copy stays when the
 //! network is down. The events are read-only. `fili-cal tick` starts the fetch in the background when one is due, so it never waits.
 //! The link is a secret: it is given to curl on its standard input (not on the command line) and never printed.
+use std::fmt::Write as _;
 use std::{
     fs,
     io::Write,
@@ -117,13 +118,14 @@ fn fetch(url: &str, st: &State) -> Result<(u16, String, Vec<u8>), String> {
         head.display()
     );
     if !st.etag.is_empty() {
-        cfg += &format!(
-            "header = \"If-None-Match: {}\"\n",
+        let _ = writeln!(
+            cfg,
+            "header = \"If-None-Match: {}\"",
             st.etag.replace('"', "\\\"")
         );
     }
     if !st.modified.is_empty() {
-        cfg += &format!("header = \"If-Modified-Since: {}\"\n", st.modified);
+        let _ = writeln!(cfg, "header = \"If-Modified-Since: {}\"", st.modified);
     }
     let mut child = Command::new("curl")
         .args(["--config", "-"])
@@ -198,7 +200,11 @@ pub fn store_events(slug: &str, text: &str) -> Result<usize, String> {
     }
     for f in fs::read_dir(&dir).into_iter().flatten().flatten() {
         let name = f.file_name().to_string_lossy().to_string();
-        if name.ends_with(".ics") && !keep.contains(&name) {
+        if std::path::Path::new(&name)
+            .extension()
+            .is_some_and(|ext| ext == "ics")
+            && !keep.contains(&name)
+        {
             let _ = fs::remove_file(f.path());
         }
     }
@@ -338,6 +344,8 @@ impl Drop for Lock {
 }
 
 #[cfg(test)]
+// The tests point the program at a temporary store through the environment (set_var), one at a time
+#[allow(unsafe_code)]
 mod tests {
     #[test]
     fn a_local_file_is_read_once_and_again_only_when_it_changes() {
