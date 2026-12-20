@@ -84,3 +84,4 @@ Measured on each release, the window open and idle (resident memory, CPU average
 | Version | Window RAM (RSS) | CPU idle |
 |---|---|---|
 | 0.2.2 | 122 MB | 1.0 % (just opened) |
+| 0.8.0 | 198 MB | 0.9 % (open for 1.5 h) |
