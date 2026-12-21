@@ -1315,9 +1315,9 @@ mod tests {
         unsafe {
             env::set_var("XDG_DATA_HOME", tmp.join("data"));
             env::set_var("XDG_STATE_HOME", tmp.join("state"));
-            env::set_var("FILI_CAL_NOW", "2026-12-01T09:30");
             env::set_var("FILI_CAL_NOTIFY", "true");
         }
+        when::set_test_now("2026-12-01T09:30");
         let args = |a: &[&str]| a.iter().map(std::string::ToString::to_string).collect::<Vec<_>>();
         run_command(&args(&["add", "Plan: due", "--at", "2026-12-24", "--source", "fili-notes:/v/Plan.md"])).unwrap();
         undo::commit("test");
@@ -1341,10 +1341,10 @@ mod tests {
         unsafe {
             env::set_var("XDG_DATA_HOME", tmp.join("data"));
             env::set_var("XDG_STATE_HOME", tmp.join("state"));
-            env::set_var("FILI_CAL_NOW", "2026-12-01T09:30");
             // notifications go to a program that does nothing
             env::set_var("FILI_CAL_NOTIFY", "true");
         }
+        when::set_test_now("2026-12-01T09:30");
         let e = Event {
             uid: "s@x".into(),
             summary: "Call".into(),

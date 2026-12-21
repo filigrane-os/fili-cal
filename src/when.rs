@@ -2,14 +2,37 @@
 //! the conversion to an epoch for the files read by the shell.
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Weekday};
 
-/// Now, or `FILI_CAL_NOW` (`YYYY-MM-DDTHH:MM`) so that the tests do not depend on the clock.
+/// Now, or `FILI_CAL_NOW` (`YYYY-MM-DDTHH:MM`, read once) so that a scripted run of the program does not depend on the
+/// clock. The unit tests set their own clock with `set_test_now` instead: they run on parallel threads, and changing
+/// the process environment from one of them races with the others.
 pub fn now() -> NaiveDateTime {
-    if let Ok(v) = std::env::var("FILI_CAL_NOW")
-        && let Ok(dt) = NaiveDateTime::parse_from_str(&v, "%Y-%m-%dT%H:%M")
-    {
-        return dt;
+    static FIXED: std::sync::OnceLock<Option<NaiveDateTime>> = std::sync::OnceLock::new();
+    #[cfg(test)]
+    if let Some(t) = TEST_NOW.with(std::cell::Cell::get) {
+        return t;
     }
-    Local::now().naive_local()
+    FIXED
+        .get_or_init(|| {
+            std::env::var("FILI_CAL_NOW")
+                .ok()
+                .and_then(|v| parse_now(&v))
+        })
+        .unwrap_or_else(|| Local::now().naive_local())
+}
+
+fn parse_now(v: &str) -> Option<NaiveDateTime> {
+    NaiveDateTime::parse_from_str(v, "%Y-%m-%dT%H:%M").ok()
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_NOW: std::cell::Cell<Option<NaiveDateTime>> = const { std::cell::Cell::new(None) };
+}
+
+/// Fixes `now` for the calling test (its thread only), `YYYY-MM-DDTHH:MM` like `FILI_CAL_NOW`.
+#[cfg(test)]
+pub fn set_test_now(v: &str) {
+    TEST_NOW.with(|t| t.set(Some(parse_now(v).expect("YYYY-MM-DDTHH:MM"))));
 }
 
 /// Epoch of a local time (the earlier one when the hour exists twice, one hour later when it does not exist).
@@ -161,6 +184,26 @@ pub fn parse_when(input: &str, now: NaiveDateTime) -> Result<(NaiveDateTime, boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_test_has_its_own_clock() {
+        // Threads that fix different clocks at the same time each read their own (no shared environment variable)
+        let read = |v: &'static str| {
+            std::thread::spawn(move || {
+                set_test_now(v);
+                (0..200).all(|_| now() == parse_now(v).unwrap())
+            })
+        };
+        let (a, b) = (read("2026-11-25T10:00"), read("2026-12-01T09:30"));
+        assert!(a.join().unwrap() && b.join().unwrap());
+        assert_eq!(
+            parse_now("2026-12-01T09:30")
+                .map(|d| d.to_string())
+                .as_deref(),
+            Some("2026-12-01 09:30:00")
+        );
+        assert_eq!(parse_now("tomorrow"), None);
+    }
     fn n() -> NaiveDateTime {
         NaiveDateTime::parse_from_str("2026-11-25T10:00", "%Y-%m-%dT%H:%M").unwrap() // a Wednesday
     }

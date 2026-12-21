@@ -389,8 +389,7 @@ mod tests {
         let _turn = crate::cli::STORE_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        // SAFETY: the tests that change the environment take turns (STORE_LOCK); the cli tests set another FILI_CAL_NOW
-        unsafe { std::env::set_var("FILI_CAL_NOW", "2026-11-25T10:00") };
+        when::set_test_now("2026-11-25T10:00");
         let v: Value = serde_json::from_str(&parse_quick("demain à 9h Appeler la banque")).unwrap();
         assert_eq!(
             (
