@@ -255,5 +255,23 @@
       "label": "Close",
       "keys": "Ctrl+W"
     }
+  ],
+  "views": [
+    {
+      "name": "today",
+      "label": "Today",
+      "ctl": [
+        "action view-day",
+        "action today"
+      ]
+    },
+    {
+      "name": "week",
+      "label": "This Week",
+      "ctl": [
+        "action view-week",
+        "action today"
+      ]
+    }
   ]
 }

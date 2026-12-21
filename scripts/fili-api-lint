@@ -37,6 +37,14 @@ Format, version 1 (a key that is not listed is an error: an application cannot i
   action_patterns optional: families of actions with a parameter that `actions` cannot list, each:
       pattern    `name:<param>` (`open-chat:<id>`), lowercase
       summary    same rules as a command's
+  views          optional: the views the application can open on, for Disposition (fili-arrange `Name:view`), each:
+      name       lowercase letters, digits, hyphens, 1-30 characters; unique (what is typed after `:`)
+      label      the name shown to the user, 1-60 characters
+      ctl        1-4 commands run in order on the window (`<program> ctl --pid PID` + the command), each a string on one
+                 line of at most 120 characters whose first word is a verb of `commands`; `action NAME [ARG]` names an
+                 action of `actions` or a family of `action_patterns`. The reader expands `~` (the home folder) and
+                 `xdg:NAME` (DOWNLOAD, DOCUMENTS, MUSIC, PICTURES, VIDEOS, DESKTOP: the user folder, user-dirs.dirs) in
+                 the arguments. A window started for the view gets them once it is open.
 
 Context, version 1 (what an application shows of its window, read on demand by fili-context and the assistant):
   app            the name shown to the user (the alias), 1-40 characters
@@ -118,7 +126,7 @@ def lint(c, stem=None):
     """Problems of a decoded catalog (the format only), one string each."""
     if not isinstance(c, dict):
         return ["not a JSON object"]
-    p = keys_problem(c, {"v", "app_id", "name", "program", "ctl", "commands", "actions", "action_patterns"},
+    p = keys_problem(c, {"v", "app_id", "name", "program", "ctl", "commands", "actions", "action_patterns", "views"},
                      ("v", "app_id", "name", "program", "ctl", "commands"), "catalog")
     if p:
         return p
@@ -203,6 +211,51 @@ def lint(c, stem=None):
                     p.append(f"{where}: pattern: name:<param> in lowercase (open-chat:<id>)")
                 if "summary" in a and (problem := summary_problem(a["summary"])):
                     p.append(f"{where}: summary {problem}")
+    views = c.get("views")
+    if views is not None:
+        p += views_problems(views, verbs, actions if isinstance(actions, list) else [], patterns if isinstance(patterns, list) else [])
+    return p
+
+
+def views_problems(views, verbs, actions, patterns):
+    """Problems of the `views` of a catalog: each command a verb of the catalog, each action one it declares."""
+    if not isinstance(views, list):
+        return ["views: a list"]
+    p, names = [], []
+    known = {a["name"] for a in actions if isinstance(a, dict) and isinstance(a.get("name"), str)}
+    families = {a["pattern"].split(":")[0] for a in patterns if isinstance(a, dict) and isinstance(a.get("pattern"), str)}
+    for i, v in enumerate(views):
+        where = f"views[{i}]"
+        if not isinstance(v, dict):
+            p.append(f"{where}: not an object")
+            continue
+        p += keys_problem(v, {"name", "label", "ctl"}, ("name", "label", "ctl"), where)
+        if not (isinstance(v.get("name"), str) and ACTION.match(v["name"]) and len(v["name"]) <= 30):
+            p.append(f"{where}: name: lowercase letters, digits and hyphens, 30 at most")
+            continue
+        names.append(v["name"])
+        where = f"view {v['name']}"
+        if "label" in v and not text(v["label"], 1, 60):
+            p.append(f"{where}: label: 1-60 characters")
+        cmds = v.get("ctl")
+        if "ctl" not in v:
+            continue
+        if not (isinstance(cmds, list) and 1 <= len(cmds) <= 4):
+            p.append(f"{where}: ctl: a list of 1-4 commands")
+            continue
+        for cmd in cmds:
+            if not text(cmd, 1, 120) or not cmd.strip():
+                p.append(f"{where}: ctl: each command 1-120 characters on one line")
+                continue
+            words = cmd.split()
+            if words[0] not in verbs:
+                p.append(f"{where}: ctl: {words[0]} is not a verb of the catalog")
+            elif words[0] == "action":
+                name = words[1] if len(words) > 1 else ""
+                if name not in known and name.split(":")[0] not in families:
+                    p.append(f"{where}: ctl: the catalog has no action {name or '(none)'}")
+    for n in sorted({n for n in names if names.count(n) > 1}):
+        p.append(f"view {n} is listed twice")
     return p
 
 
