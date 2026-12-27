@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- Themes may bring ornaments ([decor] of the theme file, see the noel theme): snow, a frame and figures around the window, in the sidebar, on dialogs and buttons. A window that is already open takes them, and gives them back, when the theme changes. Nothing changes under a theme without them (fili-ui kit v0.43.1).
+- Its views can be opened by Disposition (`views` in the ctl catalog).
+
 ## 0.8.0
 
 - Open in…: an event made by another application (Carnet, Facteur…) says where it comes from
